@@ -90,12 +90,12 @@
   #workPct{text-align:center;font-size:28px;font-weight:900}
   #readyCard{border-color:rgba(255,212,0,.5)}
   #logoPrev{height:36px;border-radius:6px;background:#fff1;display:none}
-  #src{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:.02;pointer-events:none;z-index:0}
+  #src,#src2{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:.02;pointer-events:none;z-index:0}
   #cv{position:relative;z-index:1}
 </style>
 </head>
 <body>
-<header>Edição <span>Preguiçosa</span><small id="ver">V7</small></header>
+<header>Edição <span>Preguiçosa</span><small id="ver">V8</small></header>
 <main>
   <section class="card" id="startCard">
     <label id="pick">
@@ -220,14 +220,17 @@
   <div id="prog"><i></i></div><div id="status"></div>
 </div></div>
 
-<video id="src" playsinline preload="auto"></video>
+<video id="src" playsinline preload="auto" muted></video>
+<video id="src2" playsinline preload="auto" muted></video>
 
 <script>
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
-$('stage').prepend($('src'));
-const video = $('src'), cv = $('cv'), ctx = cv.getContext('2d'), tl = $('tl'), tctx = tl.getContext('2d');
+$('stage').prepend($('src2')); $('stage').prepend($('src'));
+const vids = [$('src'), $('src2')];
+let curV = 0, video = vids[0];   // dois players: um toca, o outro já espera no próximo corte
+const cv = $('cv'), ctx = cv.getContext('2d'), tl = $('tl'), tctx = tl.getContext('2d');
 const TITLE_DUR = 4;   // segundos padrão do título (você ajusta em cada um com − e +)
 const HOP = 0.01;
 
@@ -244,7 +247,7 @@ const save = () => { try { localStorage.setItem('ei-settings', JSON.stringify(S)
 // ---------- state ----------
 let fileURL = null, duration = 0, db = null, vo = null, pl = null, segs = [], cum = [], outDur = 0;
 let speechThr = null;
-let rawPcm = null, rawSr = 16000;   // áudio original (para a IA da legenda)
+let rawPcm = null, rawSr = 16000, audioBuf = null;   // audioBuf: áudio em qualidade cheia (toca e exporta)   // áudio original (para a IA da legenda)
 let capWords = [], capGroups = [];   // legenda: palavras [{w,s,e,br}] em tempo do vídeo original
 let angles = [];   // [{src, v}] zoom escolhido na mão para um trecho (nenhum/suave/medio/grande)
 let titles = [], suggestions = [], nextId = 1, cursor = 0, manual = [];   // manual = [{s,e,keep}] cortes/restaurações feitos na mão   // cursor = source time selected on timeline
@@ -302,7 +305,7 @@ async function loadFile(f){
   const fail = msg => { busyMark(null); clearInterval(workTimer); $('workCard').classList.add('hidden'); $('startCard').classList.remove('hidden'); st.textContent = msg; };
   if(fileURL) URL.revokeObjectURL(fileURL);
   fileURL = URL.createObjectURL(f);
-  video.src = fileURL;
+  useV(0); vids.forEach(v => { v.muted = true; v.src = fileURL; });
   try {
     await new Promise((res, rej) => {
       video.onloadedmetadata = res;
@@ -312,19 +315,18 @@ async function loadFile(f){
   } catch(err){ fail(err.message); return; }
   duration = video.duration;
   // alguns celulares só mostram a imagem depois que o vídeo "tocou" um instante
-  try { video.muted = true; await video.play(); video.pause(); } catch(e){}
-  video.muted = false;
+  for(const v of vids){ try { v.muted = true; await v.play(); v.pause(); } catch(e){} }
   setRes(PREVIEW_MAX);
   const big = Math.max(video.videoWidth, video.videoHeight) > 2000;
 
   work(0.1, 'Lendo o áudio do vídeo…'); creep(0.4);
-  db = null; vo = null; rawPcm = null;
+  db = null; vo = null; rawPcm = null; audioBuf = null;
   const errs = [], prog = p => { clearInterval(workTimer); work(0.4 + p*0.5, 'Encontrando a sua voz e tirando as pausas…'); };
   let a = null, how = '';
   // 1º jeito: ler o áudio do arquivo de uma vez (rápido). Alguns celulares recusam; aí tenta de outro jeito.
   const t0 = performance.now(), limit = Math.round(12000 + duration*400);   // ex.: vídeo de 1 min → até 36 s por tentativa
   const tick = setInterval(() => { if(workP < 0.4) $('workMsg').textContent = `Lendo o áudio do vídeo… (${Math.round((performance.now() - t0)/1000)} s)`; }, 1000);
-  for(const mode of ['offline', 'live']){
+  for(const mode of ['live', 'offline']){
     try { a = await analyzeAudio(await withTimeout(f.arrayBuffer(), limit, 'abrir o arquivo'), prog, mode, limit); how = mode; break; }
     catch(err){ console.warn(err); errs.push(mode + ': ' + (err && (err.name + ' ' + (err.message || '')) || err)); if(/travou/.test(err && err.message)) break; }   // travou uma vez: vai direto para o plano B
   }
@@ -358,23 +360,36 @@ async function loadFile(f){
   await showStill(segs.length ? segs[0].s : 0);
 }
 
-// lê o áudio "ouvindo" o vídeo tocar em silêncio (para celulares que não leem o arquivo direto)
+// lê o áudio "ouvindo" o vídeo tocar em silêncio (para celulares que não leem o arquivo direto).
+// Cada pedacinho de som é guardado no tempo exato do vídeo em que ele tocou.
+let elemSrc = null;
 async function captureAudio(){
   work(0.1, 'Preparando para ouvir o vídeo…');
-  ensureAudio();
-  const sp = actx.createScriptProcessor(4096, 1, 1), zero = actx.createGain(), parts = [];
+  ensureAudio(); useV(0);
+  if(!elemSrc) elemSrc = actx.createMediaElementSource(vids[0]);
+  const sr = actx.sampleRate, N = Math.ceil((duration + 1)*sr);
+  const L = new Float32Array(N), Rt = new Float32Array(N);
+  const sp = actx.createScriptProcessor(2048, 2, 2), zero = actx.createGain();
   zero.gain.value = 0;
-  sp.onaudioprocess = e => { if(!video.paused && !video.seeking) parts.push(new Float32Array(e.inputBuffer.getChannelData(0))); };   // só grava enquanto o vídeo toca
-  fader.cancelScheduledValues && fader.gain.cancelScheduledValues(actx.currentTime); fader.gain.value = 1; speaker.gain.value = 0;
-  fader.connect(sp); sp.connect(zero); zero.connect(actx.destination);
+  // os pedaços entram em sequência; só o começo é alinhado pelo tempo do vídeo
+  let got = 0, at = -1;
+  sp.onaudioprocess = e => {
+    const v = vids[0]; if(v.paused || v.seeking) return;
+    const a = e.inputBuffer.getChannelData(0), b = e.inputBuffer.numberOfChannels > 1 ? e.inputBuffer.getChannelData(1) : a;
+    if(at < 0) at = Math.max(0, Math.round((v.currentTime - a.length/sr)*sr));
+    if(at + a.length > N) return;
+    L.set(a, at); Rt.set(b, at); at += a.length; got += a.length;
+  };
+  elemSrc.connect(sp); sp.connect(zero); zero.connect(actx.destination);
+  vids[0].muted = false;
   try {
     await seekTo(0);
     // o iPhone só libera som e vídeo depois de um toque: tenta sozinho e, se não der em 1,5 s, pede o toque
-    const tryStart = () => { try { actx.resume(); } catch(e){} return video.play(); };
+    const tryStart = () => { try { actx.resume(); } catch(e){} return vids[0].play(); };
     let started = false;
-    try { await withTimeout(tryStart(), 1500, 'tocar'); await new Promise(r => setTimeout(r, 300)); started = actx.state === 'running' && !video.paused; } catch(e){}
+    try { await withTimeout(tryStart(), 1500, 'tocar'); await new Promise(r => setTimeout(r, 300)); started = actx.state === 'running' && !vids[0].paused; } catch(e){}
     if(!started){
-      video.pause();
+      vids[0].pause();
       $('workMsg').textContent = 'O iPhone pede um toque para o app ouvir o vídeo.';
       const b = $('workTap'); b.textContent = '▶ Toque aqui para continuar'; b.classList.remove('hidden');
       await new Promise((res, rej) => { b.onclick = () => { tryStart().then(res, rej); }; });   // play dentro do toque
@@ -384,49 +399,48 @@ async function captureAudio(){
     await new Promise((res, rej) => {
       const t0 = performance.now();
       const iv = setInterval(() => {
-        const t = video.currentTime;
+        const t = vids[0].currentTime;
         work(0.1 + 0.3*t/duration, `Ouvindo o áudio do vídeo… ${Math.round(100*t/duration)}%`);
-        if(video.ended || t >= duration - 0.05){ clearInterval(iv); res(); }
+        if(vids[0].ended || t >= duration - 0.05){ clearInterval(iv); res(); }
         else if(performance.now() - t0 > (duration*1.6 + 15)*1000){ clearInterval(iv); rej(new Error('tempo esgotado')); }
       }, 250);
     });
   } finally {
-    video.pause(); speaker.gain.value = 1;
-    try { fader.disconnect(sp); } catch(e){} sp.disconnect(); zero.disconnect();
+    vids[0].pause(); vids[0].muted = true;
+    try { elemSrc.disconnect(sp); } catch(e){} sp.disconnect(); zero.disconnect();
   }
-  const n = parts.reduce((q, x) => q + x.length, 0), pcm = new Float32Array(n);
-  let o = 0; for(const x of parts){ pcm.set(x, o); o += x.length; }
-  if(n < actx.sampleRate*0.5) throw new Error('sem áudio');
-  return {pcm, sr: actx.sampleRate};
+  if(got < sr*0.5) throw new Error('sem áudio');
+  const len = Math.min(N, Math.ceil(duration*sr));
+  return {chans: [L.subarray(0, len), Rt.subarray(0, len)], sr};
 }
 async function analyzeAudio(buf, onProg, mode, limit){
   // 1) decode at 16 kHz mono
   let dctx, ab;
   if(mode === 'pcm'){
-    const tmp = new OfflineAudioContext(1, buf.pcm.length, buf.sr);
-    ab = tmp.createBuffer(1, buf.pcm.length, buf.sr); ab.getChannelData(0).set(buf.pcm);
+    const n = buf.chans[0].length, tmp = new OfflineAudioContext(buf.chans.length, n, buf.sr);
+    ab = tmp.createBuffer(buf.chans.length, n, buf.sr); buf.chans.forEach((c, i) => ab.getChannelData(i).set(c));
     dctx = {};
   } else {
     if(mode === 'live') dctx = new (window.AudioContext || window.webkitAudioContext)();
-    else { try { dctx = new OfflineAudioContext({numberOfChannels:1, length:1, sampleRate:16000}); } catch(e){ dctx = new OfflineAudioContext(1, 1, 16000); } }
+    else { try { dctx = new OfflineAudioContext({numberOfChannels:2, length:1, sampleRate:48000}); } catch(e){ dctx = new OfflineAudioContext(2, 1, 48000); } }
     ab = await withTimeout(new Promise((res, rej) => { const p = dctx.decodeAudioData(buf, res, rej); if(p && p.then) p.then(res, rej); }), limit || 60000, 'ler o áudio');
-    if(dctx.close) try{ dctx.close(); }catch(e){}
+    if(dctx.close) dctx.close().catch(() => {});
     if(!ab || !ab.length) throw new Error('áudio vazio');
   }
-  rawPcm = ab.getChannelData(0); rawSr = ab.sampleRate;
-  // 2) keep only the voice band (cuts hum, fan, traffic rumble and hiss)
-  let data;
+  audioBuf = ab; rawPcm = ab.getChannelData(0); rawSr = ab.sampleRate;
+  // 2) keep only the voice band (cuts hum, fan, traffic rumble and hiss), already at 16 kHz
+  let data, sr = 16000;
   try {
-    const off = new OfflineAudioContext({numberOfChannels:1, length:ab.length, sampleRate:ab.sampleRate});
+    const off = new OfflineAudioContext(1, Math.ceil(ab.duration*16000), 16000);
     const src = off.createBufferSource(); src.buffer = ab;
     const hp = off.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 180;
     const hp2 = off.createBiquadFilter(); hp2.type = 'highpass'; hp2.frequency.value = 180;
-    const lp = off.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = Math.min(4000, ab.sampleRate/2 - 100);
+    const lp = off.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 4000;
     src.connect(hp); hp.connect(hp2); hp2.connect(lp); lp.connect(off.destination); src.start();
     data = (await off.startRendering()).getChannelData(0);
-  } catch(e){ data = ab.getChannelData(0); }
+  } catch(e){ data = ab.getChannelData(0); sr = ab.sampleRate; }
   // 3) energy in dB every 10 ms, lightly smoothed
-  const sr = ab.sampleRate, win = Math.round(sr*HOP), n = Math.floor(data.length / win);
+  const win = Math.round(sr*HOP), n = Math.floor(data.length / win);
   const raw = new Float32Array(n);
   for(let i=0;i<n;i++){
     let sum = 0; const o = i*win;
@@ -435,7 +449,6 @@ async function analyzeAudio(buf, onProg, mode, limit){
   }
   const out = new Float32Array(n);
   for(let i=0;i<n;i++){ let a = 0, c = 0; for(let j=i-2;j<=i+2;j++) if(j>=0 && j<n){ a += raw[j]; c++; } out[i] = a/c; }
-  if(dctx.close) try{ dctx.close(); }catch(e){}
   // 4) voice check: human voice is "tuned" (repeats itself 75–400 times per second).
   //    Knocks, bangs, steps and rattles are not, so they get vo = 0.
   const vo = new Uint8Array(n), pl = new Float32Array(n);
@@ -1111,82 +1124,127 @@ $('logoDel').onclick = () => setLogo(null);
 if(S.logo) setLogo(S.logo);
 
 // ---------- playback / export engine ----------
-let actx = null, speaker = null, recDest = null, fader = null;
+let actx = null, speaker = null, recDest = null, fader = null, master = null;
 function ensureAudio(){
   if(actx) return;
   actx = new (window.AudioContext || window.webkitAudioContext)();
-  const src = actx.createMediaElementSource(video);
-  fader = actx.createGain(); speaker = actx.createGain();
+  master = actx.createGain(); speaker = actx.createGain();
   recDest = actx.createMediaStreamDestination();
-  src.connect(fader); fader.connect(speaker); speaker.connect(actx.destination); fader.connect(recDest);
+  master.connect(speaker); speaker.connect(actx.destination); master.connect(recDest);
+  fader = master;
 }
+function useV(i){ curV = i; video = vids[i]; }
+// deixa o outro player parado no próximo corte, já carregado
+function primeV(v, t){ try { v.pause(); if(Math.abs(v.currentTime - t) > 0.02) v.currentTime = t; } catch(e){} }
 function pickMime(){
   const c = ['video/mp4;codecs=avc1.42E01F,mp4a.40.2','video/mp4;codecs=avc1,mp4a','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
   for(const m of c) if(window.MediaRecorder && MediaRecorder.isTypeSupported(m)) return m;
   return '';
 }
 
-async function runEdit(record, range){
-  const from = range ? range.from : 0, to = range ? range.to : Infinity;
-  if(running) return null;
+// toca (ou grava) uma lista de pedaços do vídeo original como um vídeo só.
+// O SOM é o relógio: ele toca contínuo, do áudio guardado, sem engasgar nos cortes.
+// A IMAGEM acompanha o som; enquanto um player toca, o outro já espera no próximo corte.
+async function playPieces(pieces, record){
+  if(running || !pieces.length) return null;
   running = true; stopFlag = false;
   busyMark(record ? 'export' : 'play');
   setRes(record ? EXPORT_MAX : PREVIEW_MAX);
-  ensureAudio(); await actx.resume();
+  ensureAudio();
+  try { actx.resume(); } catch(e){}   // ainda dentro do toque (o iPhone exige)
   speaker.gain.value = record ? 0 : 1;
   setBusy(true, record);
   let rec = null, chunks = [], mime = '';
-  if(record){
-    mime = pickMime();
-    const stream = new MediaStream([...cv.captureStream(30).getVideoTracks(), ...recDest.stream.getAudioTracks()]);
-    rec = new MediaRecorder(stream, Object.assign({videoBitsPerSecond: 8e6, audioBitsPerSecond: 160000}, mime ? {mimeType: mime} : {}));
-    rec.ondataavailable = e => { if(e.data && e.data.size) chunks.push(e.data); };
-  }
-  try{
-    for(let k=range ? segAt(from) : 0;k<segs.length && !stopFlag;k++){
-      const g0 = segs[k]; curSeg = k;
-      const g = {s: Math.max(g0.s, from), e: Math.min(g0.e, to), z: g0.z};
-      if(g.s >= g.e) break;
-      const first = !range ? k === 0 : k === segAt(from);
-      if(first || Math.abs(video.currentTime - g.s) > 0.04) await seekTo(g.s);
-      draw(video.currentTime, cum[k] + (g.s - g0.s), k);
-      fader.gain.cancelScheduledValues(actx.currentTime); fader.gain.setValueAtTime(0, actx.currentTime); fader.gain.linearRampToValueAtTime(1, actx.currentTime + 0.015);
-      if(rec){ if(rec.state === 'inactive') rec.start(1000); else rec.resume(); }
-      await video.play();
-      await new Promise(res => {
-        let done = false, iv, lastT = -1, lastTl = 0;
-        const rvfc = !!video.requestVideoFrameCallback;
-        const tick = () => {
-          if(done) return;
-          const t = video.currentTime;
-          if(stopFlag || video.ended || t >= g.e - 0.012){ done = true; clearInterval(iv); res(); return; }
-          if(t !== lastT){   // desenha só quando chega um quadro novo
-            lastT = t;
-            const o = cum[k] + (t - g0.s);
-            draw(t, o, k);
-            const now = performance.now();
-            if(now - lastTl > 160){ lastTl = now; drawTimeline(t); keepVisible(t); setProg(o/outDur); }
-          }
-          if(rvfc) video.requestVideoFrameCallback(tick); else requestAnimationFrame(tick);
-        };
-        iv = setInterval(() => { const t = video.currentTime; if(!done && (stopFlag || video.ended || t >= g.e - 0.012)) tick(); }, 50);   // garante a parada no fim do trecho
-        if(rvfc) video.requestVideoFrameCallback(tick); else requestAnimationFrame(tick);
+  const nodes = [];
+  const total = pieces.reduce((q, p) => q + p.e - p.s, 0);
+  try {
+    vids.forEach(v => { v.muted = true; v.playbackRate = 1; });
+    await seekTo(pieces[0].s);
+    draw(video.currentTime, pieces[0].o0, pieces[0].k);
+    if(pieces[1]) primeV(vids[1 - curV], pieces[1].s);
+    await new Promise(r => setTimeout(r, 60));
+    if(actx.state !== 'running'){ try { await withTimeout(actx.resume(), 1500, 'som'); } catch(e){} }
+    const useAc = actx.state === 'running';
+    const pc0 = performance.now()/1000, ac0 = actx.currentTime;
+    const now = () => useAc ? actx.currentTime : ac0 + (performance.now()/1000 - pc0);
+    const t0 = now() + 0.15;
+    let at = t0;
+    pieces.forEach(p => { p.a0 = at; p.d = p.e - p.s; at += p.d; });
+    if(audioBuf && useAc){
+      pieces.forEach(p => {
+        const n = actx.createBufferSource(), g = actx.createGain(), f = Math.min(0.01, p.d/4);
+        n.buffer = audioBuf;
+        g.gain.setValueAtTime(0, p.a0); g.gain.linearRampToValueAtTime(1, p.a0 + f);
+        g.gain.setValueAtTime(1, p.a0 + p.d - f); g.gain.linearRampToValueAtTime(0, p.a0 + p.d);
+        n.connect(g); g.connect(master); n.start(p.a0, p.s, p.d); nodes.push(n);
       });
-      video.pause();
-      if(rec && rec.state === 'recording') rec.pause();
+    } else if(!audioBuf){ video.muted = false; }   // sem áudio guardado: usa o som do próprio vídeo
+    if(record){
+      mime = pickMime();
+      const stream = new MediaStream([...cv.captureStream(30).getVideoTracks(), ...recDest.stream.getAudioTracks()]);
+      rec = new MediaRecorder(stream, Object.assign({videoBitsPerSecond: 8e6, audioBitsPerSecond: 160000}, mime ? {mimeType: mime} : {}));
+      rec.ondataavailable = e => { if(e.data && e.data.size) chunks.push(e.data); };
     }
+    await new Promise(r => setTimeout(r, Math.max(0, (t0 - now())*1000)));
+    if(rec) rec.start(1000);
+    try { await video.play(); } catch(e){}
+    await new Promise(res => {
+      let i = 0, done = false, lastDraw = 0, lastTl = 0, iv;
+      const minGap = record ? 1000/32 : 0;
+      const step = () => {
+        if(done) return;
+        const c = now();
+        if(stopFlag || c >= at){ done = true; clearInterval(iv); res(); return; }
+        // passou para o próximo pedaço: troca de player (o outro já está no lugar)
+        while(i < pieces.length - 1 && c >= pieces[i].a0 + pieces[i].d){
+          i++;
+          const old = video, nx = vids[1 - curV];
+          useV(1 - curV);
+          if(Math.abs(nx.currentTime - pieces[i].s) > 0.3) nx.currentTime = pieces[i].s;
+          nx.playbackRate = 1; if(!audioBuf){ old.muted = true; nx.muted = false; }
+          nx.play().catch(() => {});
+          old.pause();
+          if(pieces[i+1]) primeV(old, pieces[i+1].s);
+        }
+        const p = pieces[i], want = p.s + clamp(c - p.a0, 0, p.d);
+        // imagem segue o som: pequena diferença → acelera/freia um pouco; grande → pula
+        if(!video.seeking && audioBuf && useAc){
+          const dv = video.currentTime - want;
+          if(window.__eiDvs) window.__eiDvs.push(+dv.toFixed(3));   // diagnóstico
+          if(Math.abs(dv) > 0.25) video.currentTime = Math.min(p.e - 0.02, want + 0.08);
+          else video.playbackRate = clamp(1 - dv*1.5, 0.85, 1.15);
+        }
+        const nowMs = performance.now();
+        if(nowMs - lastDraw >= minGap){
+          lastDraw = nowMs;
+          const ot = p.o0 < 0 ? -1 : p.o0 + (want - p.s);
+          draw(want, ot, p.k);
+          if(nowMs - lastTl > 160){ lastTl = nowMs; drawTimeline(want); keepVisible(want); setProg((c - t0)/total); }
+        }
+      };
+      const loop = () => { step(); if(!done) requestAnimationFrame(loop); };
+      iv = setInterval(step, 40);   // continua mesmo se a tela reduzir os quadros
+      requestAnimationFrame(loop);
+    });
     if(rec){
       const stopped = new Promise(r => rec.onstop = r);
       if(rec.state !== 'inactive') rec.stop();
       await stopped;
     }
   } finally {
-    video.pause(); speaker.gain.value = 1; running = false; busyMark(null);
+    nodes.forEach(n => { try { n.stop(); } catch(e){} });
+    vids.forEach(v => { v.pause(); v.playbackRate = 1; v.muted = true; });
+    speaker.gain.value = 1; running = false; busyMark(null);
     if(record) setRes(PREVIEW_MAX);
     setBusy(false);
   }
   if(rec && !stopFlag && chunks.length) return new Blob(chunks, {type: (mime || chunks[0].type || 'video/webm').split(';')[0]});
   return null;
+}
+async function runEdit(record, range){
+  const from = range ? range.from : 0, to = range ? range.to : Infinity, pieces = [];
+  segs.forEach((g, k) => { const s0 = Math.max(g.s, from), e0 = Math.min(g.e, to); if(e0 - s0 > 0.03) pieces.push({s: s0, e: e0, k, o0: cum[k] + (s0 - g.s)}); });
+  return playPieces(pieces, record);
 }
 
 function setBusy(b, rec){
@@ -1235,30 +1293,9 @@ async function playRaw(btn, from, to, kept){
   if(exporting) return;
   if(running){ const same = btn.textContent.startsWith('■'); await stopPlayback(); if(same) return; }
   interrupted = false;
-  running = true; stopFlag = false;
-  ensureAudio(); await actx.resume();
-  speaker.gain.value = 1; fader.gain.cancelScheduledValues(actx.currentTime); fader.gain.value = 1;
-  setBusy(true, false); btn.textContent = '■ Parar';
-  try{
-    await seekTo(from);
-    await video.play();
-    await new Promise(res => {
-      let done = false, iv;
-      const tick = () => {
-        if(done) return;
-        const t = video.currentTime;
-        if(stopFlag || video.ended || t >= to){ done = true; clearInterval(iv); res(); return; }
-        if(t !== lastT){ lastT = t; draw(t, kept ? srcToOut(t) : -1, segAt(t));
-          const now = performance.now(); if(now - lastTl > 160){ lastTl = now; drawTimeline(t); keepVisible(t); setProg((t - from)/Math.max(0.1, to - from)); } }
-        if(video.requestVideoFrameCallback) video.requestVideoFrameCallback(tick); else requestAnimationFrame(tick);
-      };
-      let lastT = -1, lastTl = 0;
-      iv = setInterval(() => { const t = video.currentTime; if(!done && (stopFlag || video.ended || t >= to)) tick(); }, 50);
-      if(video.requestVideoFrameCallback) video.requestVideoFrameCallback(tick); else requestAnimationFrame(tick);
-    });
-  } finally {
-    video.pause(); running = false; setBusy(false); btn.textContent = '▶ Ouvir trecho selecionado';
-  }
+  btn.textContent = '■ Parar';
+  try { await playPieces([{s: from, e: to, k: segAt(from), o0: kept ? srcToOut(from) : -1}], false); }
+  finally { btn.textContent = '▶ Ouvir trecho selecionado'; }
   if(!interrupted) showStill(from);
 }
 $('selBtn').onclick = () => { const r = regionAt(cursor); playRaw($('selBtn'), r.s, r.e, r.kept); };
