@@ -7,6 +7,7 @@ Você grava, o app edita. Tudo no celular, sem servidor e sem custo.
 - **Corte manual:** toque num ponto da linha do tempo para cortar ou manter um trecho.
 - **Zoom automático:** alterna perto e longe nas pausas da fala (Nenhum, Suave, Médio ou Grande).
 - **Títulos de impacto:** um por trecho, com estilo (Faixa, Elegante, Impacto, Neon), cores prontas, tamanho e tempo na tela.
+- **Legenda com IA:** a IA ouve o vídeo no próprio aparelho e escreve a legenda; você corrige numa caixa de texto, como um texto normal.
 - **Logomarca:** sua logo num canto do vídeo.
 - **Exporta no celular:** gera o vídeo pronto (MP4 quando o navegador permite).
 
@@ -14,3 +15,9 @@ Nada é enviado para a internet: o vídeo é processado no próprio aparelho.
 
 ## Como usar
 O app é um único arquivo: `index.html`. Abra no navegador do celular (Chrome recomendado).
+
+A legenda usa arquivos da pasta `ia/`, que precisam ser servidos junto com o `index.html` (por um endereço http/https, não abrindo o arquivo direto).
+
+## Créditos
+- Reconhecimento de fala: modelo Whisper (OpenAI, licença MIT), versão ONNX `onnx-community/whisper-base_timestamped`.
+- Execução no navegador: Transformers.js (Hugging Face, licença Apache-2.0) e ONNX Runtime Web (Microsoft, licença MIT).
