@@ -109,13 +109,15 @@
     <div id="workBar"><i></i></div>
     <div id="workPct">0%</div>
     <div class="hint" id="workMsg" style="text-align:center">Abrindo o vídeo…</div>
+    <button class="pri hidden" id="workTap" style="width:100%;margin-top:12px">▶ Toque aqui para continuar</button>
     <div class="hint" style="text-align:center;margin-top:10px">Deixe esta tela aberta. Tudo é feito no seu aparelho.</div>
   </section>
 
   <div id="editor" class="hidden">
     <section class="card" id="readyCard">
-      <b style="font-size:16px">✅ Pronto! Seu vídeo já foi editado.</b>
+      <b style="font-size:16px" id="readyTitle">✅ Pronto! Seu vídeo já foi editado.</b>
       <div class="hint" id="readyMsg" style="margin-top:4px"></div>
+      <div class="hint" id="readyDiag" style="margin-top:4px;font-size:11px;opacity:.7"></div>
       <div class="hint" style="margin-top:6px">Agora é só: <b>1.</b> assistir na prévia · <b>2.</b> ajustar se quiser (títulos, legenda, logo) · <b>3.</b> tocar em <b>Exportar vídeo</b>, lá embaixo.</div>
       <button class="pri" id="readyPlay" style="width:100%;margin-top:10px">▶ Assistir o vídeo editado</button>
     </section>
@@ -314,9 +316,20 @@ async function loadFile(f){
 
   work(0.1, 'Lendo o áudio do vídeo…'); creep(0.4);
   db = null; vo = null; rawPcm = null;
-  let audioOk = true;
-  try { const a = await analyzeAudio(await f.arrayBuffer(), p => { clearInterval(workTimer); work(0.4 + p*0.5, 'Encontrando a sua voz e tirando as pausas…'); }); db = a.db; vo = a.vo; pl = a.pl; }
-  catch(err){ console.warn(err); audioOk = false; }
+  const errs = [], prog = p => { clearInterval(workTimer); work(0.4 + p*0.5, 'Encontrando a sua voz e tirando as pausas…'); };
+  let a = null, how = '';
+  // 1º jeito: ler o áudio do arquivo de uma vez (rápido). Alguns celulares recusam; aí tenta de outro jeito.
+  for(const mode of ['offline', 'live']){
+    try { a = await analyzeAudio(await f.arrayBuffer(), prog, mode); how = mode; break; }
+    catch(err){ console.warn(err); errs.push(mode + ': ' + (err && (err.name + ' ' + (err.message || '')) || err)); }
+  }
+  // último jeito: "ouvir" o vídeo tocando (sem som), leva o tempo do vídeo
+  if(!a){
+    try { a = await analyzeAudio(await captureAudio(), prog, 'pcm'); how = 'captura'; }
+    catch(err){ console.warn(err); errs.push('captura: ' + (err && (err.name + ' ' + (err.message || '')) || err)); }
+  }
+  const audioOk = !!a;
+  if(a){ db = a.db; vo = a.vo; pl = a.pl; }
   clearInterval(workTimer);
   work(0.92, 'Montando a edição (cortes e zoom)…');
   await new Promise(r => setTimeout(r, 30));
@@ -325,6 +338,8 @@ async function loadFile(f){
   paintCap();
   work(1, 'Pronto!'); busyMark(null);
   const red = duration - outDur;
+  $('readyTitle').textContent = !audioOk ? '⚠️ Não consegui cortar este vídeo' : segs.length > 1 ? '✅ Pronto! Seu vídeo já foi editado.' : '⚠️ Nenhum corte foi feito';
+  $('readyDiag').textContent = `Detalhes: ${f.type || 'sem tipo'} · ${(f.size/1048576).toFixed(0)} MB · ${video.videoWidth}x${video.videoHeight} · ${fmt(duration)} · áudio: ${audioOk ? how : 'falhou'}${errs.length ? ' · ' + errs.join(' | ') : ''}${audioOk && vo ? ` · voz ${Math.round(100*vo.reduce((q, x) => q + x, 0)/vo.length)}%` : ''}`;
   $('readyMsg').textContent = !audioOk ? 'Não consegui ler o áudio deste vídeo, então nada foi cortado. Você ainda pode pôr títulos, zoom e logo.'
     : segs.length > 1 ? `Tirei ${red.toFixed(1).replace('.', ',')} s de pausas e barulhos (${segs.length - 1} cortes). O vídeo ficou com ${fmt(outDur)}.` : 'Não encontrei pausas longas para cortar.';
   if(big) $('readyMsg').textContent += ' Este vídeo está em 4K, que é bem pesado para o celular. Se travar, grave em 1080p (no iPhone: Ajustes › Câmera › Gravar Vídeo › 1080p a 30 qps).';
@@ -337,12 +352,56 @@ async function loadFile(f){
   await showStill(segs.length ? segs[0].s : 0);
 }
 
-async function analyzeAudio(buf, onProg){
+// lê o áudio "ouvindo" o vídeo tocar em silêncio (para celulares que não leem o arquivo direto)
+async function captureAudio(){
+  ensureAudio();
+  try { await actx.resume(); } catch(e){}
+  work(0.1, 'Ouvindo o áudio do vídeo (leva o tempo do vídeo)…');
+  const sp = actx.createScriptProcessor(4096, 1, 1), zero = actx.createGain(), parts = [];
+  zero.gain.value = 0;
+  sp.onaudioprocess = e => parts.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+  fader.cancelScheduledValues && fader.gain.cancelScheduledValues(actx.currentTime); fader.gain.value = 1; speaker.gain.value = 0;
+  fader.connect(sp); sp.connect(zero); zero.connect(actx.destination);
+  try {
+    await seekTo(0);
+    try { await video.play(); }
+    catch(err){   // o iPhone pede um toque para tocar o vídeo
+      const b = $('workTap'); b.classList.remove('hidden');
+      await new Promise(r => b.onclick = r); b.classList.add('hidden');
+      try { await actx.resume(); } catch(e){}
+      await video.play();
+    }
+    await new Promise((res, rej) => {
+      const t0 = performance.now();
+      const iv = setInterval(() => {
+        const t = video.currentTime;
+        work(0.1 + 0.3*t/duration, `Ouvindo o áudio do vídeo… ${Math.round(100*t/duration)}%`);
+        if(video.ended || t >= duration - 0.05){ clearInterval(iv); res(); }
+        else if(performance.now() - t0 > (duration*1.6 + 15)*1000){ clearInterval(iv); rej(new Error('tempo esgotado')); }
+      }, 250);
+    });
+  } finally {
+    video.pause(); speaker.gain.value = 1;
+    try { fader.disconnect(sp); } catch(e){} sp.disconnect(); zero.disconnect();
+  }
+  const n = parts.reduce((q, x) => q + x.length, 0), pcm = new Float32Array(n);
+  let o = 0; for(const x of parts){ pcm.set(x, o); o += x.length; }
+  if(n < actx.sampleRate*0.5) throw new Error('sem áudio');
+  return {pcm, sr: actx.sampleRate};
+}
+async function analyzeAudio(buf, onProg, mode){
   // 1) decode at 16 kHz mono
-  let dctx;
-  try { dctx = new OfflineAudioContext({numberOfChannels:1, length:1, sampleRate:16000}); }
-  catch(e){ dctx = new (window.AudioContext || window.webkitAudioContext)(); }
-  const ab = await new Promise((res, rej) => { const p = dctx.decodeAudioData(buf, res, rej); if(p && p.then) p.then(res, rej); });
+  let dctx, ab;
+  if(mode === 'pcm'){
+    const tmp = new OfflineAudioContext(1, buf.pcm.length, buf.sr);
+    ab = tmp.createBuffer(1, buf.pcm.length, buf.sr); ab.getChannelData(0).set(buf.pcm);
+    dctx = {};
+  } else {
+    if(mode === 'live') dctx = new (window.AudioContext || window.webkitAudioContext)();
+    else { try { dctx = new OfflineAudioContext({numberOfChannels:1, length:1, sampleRate:16000}); } catch(e){ dctx = new OfflineAudioContext(1, 1, 16000); } }
+    ab = await new Promise((res, rej) => { const p = dctx.decodeAudioData(buf, res, rej); if(p && p.then) p.then(res, rej); });
+    if(!ab || !ab.length) throw new Error('áudio vazio');
+  }
   rawPcm = ab.getChannelData(0); rawSr = ab.sampleRate;
   // 2) keep only the voice band (cuts hum, fan, traffic rumble and hiss)
   let data;
