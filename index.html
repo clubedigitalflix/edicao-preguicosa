@@ -95,7 +95,7 @@
 </style>
 </head>
 <body>
-<header>Edição <span>Preguiçosa</span><small id="ver">V5</small></header>
+<header>Edição <span>Preguiçosa</span><small id="ver">V6</small></header>
 <main>
   <section class="card" id="startCard">
     <label id="pick">
@@ -281,6 +281,8 @@ function setRes(max){
 }
 // marca o que o app está fazendo: se o celular fechar o app no meio, na volta dá para avisar
 const busyMark = v => { try { v ? sessionStorage.setItem('ei-busy', v) : sessionStorage.removeItem('ei-busy'); } catch(e){} };
+// desiste de uma etapa que travou (alguns iPhones nunca respondem ao ler o áudio)
+const withTimeout = (pr, ms, what) => new Promise((res, rej) => { const t = setTimeout(() => rej(new Error(what + ' travou (' + Math.round(ms/1000) + ' s)')), ms); pr.then(v => { clearTimeout(t); res(v); }, e => { clearTimeout(t); rej(e); }); });
 let workP = 0, workTimer = null;
 function work(p, msg){
   workP = Math.max(workP, p);
@@ -320,10 +322,13 @@ async function loadFile(f){
   const errs = [], prog = p => { clearInterval(workTimer); work(0.4 + p*0.5, 'Encontrando a sua voz e tirando as pausas…'); };
   let a = null, how = '';
   // 1º jeito: ler o áudio do arquivo de uma vez (rápido). Alguns celulares recusam; aí tenta de outro jeito.
+  const t0 = performance.now(), limit = Math.round(12000 + duration*400);   // ex.: vídeo de 1 min → até 36 s por tentativa
+  const tick = setInterval(() => { if(workP < 0.4) $('workMsg').textContent = `Lendo o áudio do vídeo… (${Math.round((performance.now() - t0)/1000)} s)`; }, 1000);
   for(const mode of ['offline', 'live']){
-    try { a = await analyzeAudio(await f.arrayBuffer(), prog, mode); how = mode; break; }
-    catch(err){ console.warn(err); errs.push(mode + ': ' + (err && (err.name + ' ' + (err.message || '')) || err)); }
+    try { a = await analyzeAudio(await withTimeout(f.arrayBuffer(), limit, 'abrir o arquivo'), prog, mode, limit); how = mode; break; }
+    catch(err){ console.warn(err); errs.push(mode + ': ' + (err && (err.name + ' ' + (err.message || '')) || err)); if(/travou/.test(err && err.message)) break; }   // travou uma vez: vai direto para o plano B
   }
+  clearInterval(tick);
   // último jeito: "ouvir" o vídeo tocando (sem som), leva o tempo do vídeo
   if(!a){
     try { a = await analyzeAudio(await captureAudio(), prog, 'pcm'); how = 'captura'; }
@@ -390,7 +395,7 @@ async function captureAudio(){
   if(n < actx.sampleRate*0.5) throw new Error('sem áudio');
   return {pcm, sr: actx.sampleRate};
 }
-async function analyzeAudio(buf, onProg, mode){
+async function analyzeAudio(buf, onProg, mode, limit){
   // 1) decode at 16 kHz mono
   let dctx, ab;
   if(mode === 'pcm'){
@@ -400,7 +405,8 @@ async function analyzeAudio(buf, onProg, mode){
   } else {
     if(mode === 'live') dctx = new (window.AudioContext || window.webkitAudioContext)();
     else { try { dctx = new OfflineAudioContext({numberOfChannels:1, length:1, sampleRate:16000}); } catch(e){ dctx = new OfflineAudioContext(1, 1, 16000); } }
-    ab = await new Promise((res, rej) => { const p = dctx.decodeAudioData(buf, res, rej); if(p && p.then) p.then(res, rej); });
+    ab = await withTimeout(new Promise((res, rej) => { const p = dctx.decodeAudioData(buf, res, rej); if(p && p.then) p.then(res, rej); }), limit || 60000, 'ler o áudio');
+    if(dctx.close) try{ dctx.close(); }catch(e){}
     if(!ab || !ab.length) throw new Error('áudio vazio');
   }
   rawPcm = ab.getChannelData(0); rawSr = ab.sampleRate;
