@@ -95,7 +95,7 @@
 </style>
 </head>
 <body>
-<header>Edição <span>Preguiçosa</span><small id="ver">V6</small></header>
+<header>Edição <span>Preguiçosa</span><small id="ver">V7</small></header>
 <main>
   <section class="card" id="startCard">
     <label id="pick">
@@ -360,23 +360,27 @@ async function loadFile(f){
 
 // lê o áudio "ouvindo" o vídeo tocar em silêncio (para celulares que não leem o arquivo direto)
 async function captureAudio(){
+  work(0.1, 'Preparando para ouvir o vídeo…');
   ensureAudio();
-  try { await actx.resume(); } catch(e){}
-  work(0.1, 'Ouvindo o áudio do vídeo (leva o tempo do vídeo)…');
   const sp = actx.createScriptProcessor(4096, 1, 1), zero = actx.createGain(), parts = [];
   zero.gain.value = 0;
-  sp.onaudioprocess = e => parts.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+  sp.onaudioprocess = e => { if(!video.paused && !video.seeking) parts.push(new Float32Array(e.inputBuffer.getChannelData(0))); };   // só grava enquanto o vídeo toca
   fader.cancelScheduledValues && fader.gain.cancelScheduledValues(actx.currentTime); fader.gain.value = 1; speaker.gain.value = 0;
   fader.connect(sp); sp.connect(zero); zero.connect(actx.destination);
   try {
     await seekTo(0);
-    try { await video.play(); }
-    catch(err){   // o iPhone pede um toque para tocar o vídeo
-      const b = $('workTap'); b.classList.remove('hidden');
-      await new Promise(r => b.onclick = r); b.classList.add('hidden');
-      try { await actx.resume(); } catch(e){}
-      await video.play();
+    // o iPhone só libera som e vídeo depois de um toque: tenta sozinho e, se não der em 1,5 s, pede o toque
+    const tryStart = () => { try { actx.resume(); } catch(e){} return video.play(); };
+    let started = false;
+    try { await withTimeout(tryStart(), 1500, 'tocar'); await new Promise(r => setTimeout(r, 300)); started = actx.state === 'running' && !video.paused; } catch(e){}
+    if(!started){
+      video.pause();
+      $('workMsg').textContent = 'O iPhone pede um toque para o app ouvir o vídeo.';
+      const b = $('workTap'); b.textContent = '▶ Toque aqui para continuar'; b.classList.remove('hidden');
+      await new Promise((res, rej) => { b.onclick = () => { tryStart().then(res, rej); }; });   // play dentro do toque
+      b.classList.add('hidden');
     }
+    work(0.1, 'Ouvindo o áudio do vídeo (leva o tempo do vídeo)…');
     await new Promise((res, rej) => {
       const t0 = performance.now();
       const iv = setInterval(() => {
