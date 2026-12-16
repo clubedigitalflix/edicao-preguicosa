@@ -84,8 +84,13 @@
   #status{font-size:13px;color:var(--mut);margin-top:8px;min-height:18px}
   #result video{width:100%;max-height:60vh;border-radius:10px;background:#000}
   .hidden{display:none!important}
+  #workBar{height:14px;background:#2a2f3a;border-radius:8px;overflow:hidden;margin:14px 0 6px}
+  #workBar i{display:block;height:100%;width:0;background:var(--acc);transition:width .3s}
+  #workPct{text-align:center;font-size:28px;font-weight:900}
+  #readyCard{border-color:rgba(255,212,0,.5)}
   #logoPrev{height:36px;border-radius:6px;background:#fff1;display:none}
-  #src{position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:0}
+  #src{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:.02;pointer-events:none;z-index:0}
+  #cv{position:relative;z-index:1}
 </style>
 </head>
 <body>
@@ -99,8 +104,21 @@
     </label>
     <div id="loadStatus" class="hint"></div>
   </section>
+  <section class="card hidden" id="workCard">
+    <h2 style="color:var(--txt);font-size:17px;text-transform:none;letter-spacing:0">Editando seu vídeo…</h2>
+    <div id="workBar"><i></i></div>
+    <div id="workPct">0%</div>
+    <div class="hint" id="workMsg" style="text-align:center">Abrindo o vídeo…</div>
+    <div class="hint" style="text-align:center;margin-top:10px">Deixe esta tela aberta. Tudo é feito no seu aparelho.</div>
+  </section>
 
   <div id="editor" class="hidden">
+    <section class="card" id="readyCard">
+      <b style="font-size:16px">✅ Pronto! Seu vídeo já foi editado.</b>
+      <div class="hint" id="readyMsg" style="margin-top:4px"></div>
+      <div class="hint" style="margin-top:6px">Agora é só: <b>1.</b> assistir na prévia · <b>2.</b> ajustar se quiser (títulos, legenda, logo) · <b>3.</b> tocar em <b>Exportar vídeo</b>, lá embaixo.</div>
+      <button class="pri" id="readyPlay" style="width:100%;margin-top:10px">▶ Assistir o vídeo editado</button>
+    </section>
     <section class="card">
       <div id="stage"><canvas id="cv"></canvas></div>
       <div id="stats"></div>
@@ -205,6 +223,7 @@
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
+$('stage').prepend($('src'));
 const video = $('src'), cv = $('cv'), ctx = cv.getContext('2d'), tl = $('tl'), tctx = tl.getContext('2d');
 const TITLE_DUR = 4;   // segundos padrão do título (você ajusta em cada um com − e +)
 const HOP = 0.01;
@@ -250,35 +269,75 @@ $('file').addEventListener('change', async e => {
 });
 $('newBtn').onclick = () => { stopFlag = true; $('file').click(); };
 
+// prévia em resolução menor (mais leve no celular); exportação em resolução cheia
+const PREVIEW_MAX = 1280, EXPORT_MAX = 1920;
+function setRes(max){
+  const vw = video.videoWidth || 1080, vh = video.videoHeight || 1920, sc = Math.min(1, max/Math.max(vw, vh));
+  const w = Math.round(vw*sc/2)*2, h = Math.round(vh*sc/2)*2;
+  if(cv.width !== w || cv.height !== h){ cv.width = w; cv.height = h; }
+}
+// marca o que o app está fazendo: se o celular fechar o app no meio, na volta dá para avisar
+const busyMark = v => { try { v ? sessionStorage.setItem('ei-busy', v) : sessionStorage.removeItem('ei-busy'); } catch(e){} };
+let workP = 0, workTimer = null;
+function work(p, msg){
+  workP = Math.max(workP, p);
+  $('workBar').firstElementChild.style.width = (workP*100).toFixed(1) + '%';
+  $('workPct').textContent = Math.round(workP*100) + '%';
+  if(msg) $('workMsg').textContent = msg;
+}
+// enquanto o aparelho lê o áudio (sem como medir), a barra anda devagar até o limite
+function creep(to){ clearInterval(workTimer); workTimer = setInterval(() => work(workP + (to - workP)*0.04), 250); }
 async function loadFile(f){
   const st = $('loadStatus');
-  st.textContent = 'Abrindo vídeo…';
+  st.textContent = '';
   $('result').classList.add('hidden');
+  $('startCard').classList.add('hidden'); $('editor').classList.add('hidden'); $('bar').style.display = 'none';
+  busyMark('load');
+  $('workCard').classList.remove('hidden'); workP = 0; work(0.02, 'Abrindo o vídeo…'); creep(0.08);
+  const fail = msg => { busyMark(null); clearInterval(workTimer); $('workCard').classList.add('hidden'); $('startCard').classList.remove('hidden'); st.textContent = msg; };
   if(fileURL) URL.revokeObjectURL(fileURL);
   fileURL = URL.createObjectURL(f);
   video.src = fileURL;
-  await new Promise((res, rej) => { video.onloadedmetadata = res; video.onerror = () => rej(new Error('Formato de vídeo não suportado neste aparelho.')); })
-    .catch(err => { st.textContent = err.message; throw err; });
+  try {
+    await new Promise((res, rej) => {
+      video.onloadedmetadata = res;
+      video.onerror = () => rej(new Error('Este celular não conseguiu abrir esse vídeo. Tente outro vídeo ou grave em MP4.'));
+      setTimeout(() => rej(new Error('O vídeo demorou demais para abrir. Tente de novo ou escolha um vídeo menor.')), 30000);
+    });
+  } catch(err){ fail(err.message); return; }
   duration = video.duration;
-  // canvas size: keep aspect, cap longest side at 1920
-  const vw = video.videoWidth, vh = video.videoHeight, sc = Math.min(1, 1920/Math.max(vw, vh));
-  cv.width = Math.round(vw*sc/2)*2; cv.height = Math.round(vh*sc/2)*2;
+  // alguns celulares só mostram a imagem depois que o vídeo "tocou" um instante
+  try { video.muted = true; await video.play(); video.pause(); } catch(e){}
+  video.muted = false;
+  setRes(PREVIEW_MAX);
+  const big = Math.max(video.videoWidth, video.videoHeight) > 2000;
 
-  st.textContent = 'Analisando o áudio (procurando silêncios)…';
-  db = null; vo = null;
-  try { const a = await analyzeAudio(await f.arrayBuffer()); db = a.db; vo = a.vo; pl = a.pl; }
-  catch(err){ console.warn(err); st.textContent = 'Não foi possível ler o áudio; nenhum corte será feito.'; }
+  work(0.1, 'Lendo o áudio do vídeo…'); creep(0.4);
+  db = null; vo = null; rawPcm = null;
+  let audioOk = true;
+  try { const a = await analyzeAudio(await f.arrayBuffer(), p => { clearInterval(workTimer); work(0.4 + p*0.5, 'Encontrando a sua voz e tirando as pausas…'); }); db = a.db; vo = a.vo; pl = a.pl; }
+  catch(err){ console.warn(err); audioOk = false; }
+  clearInterval(workTimer);
+  work(0.92, 'Montando a edição (cortes e zoom)…');
+  await new Promise(r => setTimeout(r, 30));
   titles = []; cursor = 0; manual = []; angles = []; capReset();
   compute();
   paintCap();
-  $('startCard').classList.add('hidden');
+  work(1, 'Pronto!'); busyMark(null);
+  const red = duration - outDur;
+  $('readyMsg').textContent = !audioOk ? 'Não consegui ler o áudio deste vídeo, então nada foi cortado. Você ainda pode pôr títulos, zoom e logo.'
+    : segs.length > 1 ? `Tirei ${red.toFixed(1).replace('.', ',')} s de pausas e barulhos (${segs.length - 1} cortes). O vídeo ficou com ${fmt(outDur)}.` : 'Não encontrei pausas longas para cortar.';
+  if(big) $('readyMsg').textContent += ' Este vídeo está em 4K, que é bem pesado para o celular. Se travar, grave em 1080p (no iPhone: Ajustes › Câmera › Gravar Vídeo › 1080p a 30 qps).';
+  await new Promise(r => setTimeout(r, 350));
+  $('workCard').classList.add('hidden');
   $('editor').classList.remove('hidden');
   $('bar').style.display = 'block';
+  window.scrollTo(0, 0);
   sizeTimeline();
   await showStill(segs.length ? segs[0].s : 0);
 }
 
-async function analyzeAudio(buf){
+async function analyzeAudio(buf, onProg){
   // 1) decode at 16 kHz mono
   let dctx;
   try { dctx = new OfflineAudioContext({numberOfChannels:1, length:1, sampleRate:16000}); }
@@ -315,6 +374,7 @@ async function analyzeAudio(buf){
   const Wn = Math.round(0.032*sr2), lmin = Math.floor(sr2/400), lmax = Math.ceil(sr2/75), step = sr2*HOP;
   const srt = Float32Array.from(out).sort(), gate = srt[Math.floor(0.05*(srt.length-1))] + 6;
   for(let i=0;i<n;i++){
+    if(i % 400 === 0){ onProg && onProg(i/n); await new Promise(r => setTimeout(r, 0)); }   // deixa a tela atualizar a barra
     if(out[i] < gate) continue;
     const o = Math.round(i*step + step/2 - Wn/2);
     if(o < 0 || o + Wn + lmax >= x.length) continue;
@@ -1000,6 +1060,8 @@ async function runEdit(record, range){
   const from = range ? range.from : 0, to = range ? range.to : Infinity;
   if(running) return null;
   running = true; stopFlag = false;
+  busyMark(record ? 'export' : 'play');
+  setRes(record ? EXPORT_MAX : PREVIEW_MAX);
   ensureAudio(); await actx.resume();
   speaker.gain.value = record ? 0 : 1;
   setBusy(true, record);
@@ -1022,19 +1084,23 @@ async function runEdit(record, range){
       if(rec){ if(rec.state === 'inactive') rec.start(1000); else rec.resume(); }
       await video.play();
       await new Promise(res => {
-        let done = false, iv;
+        let done = false, iv, lastT = -1, lastTl = 0;
+        const rvfc = !!video.requestVideoFrameCallback;
         const tick = () => {
           if(done) return;
           const t = video.currentTime;
           if(stopFlag || video.ended || t >= g.e - 0.012){ done = true; clearInterval(iv); res(); return; }
-          const o = cum[k] + (t - g0.s);
-          draw(t, o, k);
-          drawTimeline(t); keepVisible(t);
-          setProg(o/outDur);
-          requestAnimationFrame(tick);
+          if(t !== lastT){   // desenha só quando chega um quadro novo
+            lastT = t;
+            const o = cum[k] + (t - g0.s);
+            draw(t, o, k);
+            const now = performance.now();
+            if(now - lastTl > 160){ lastTl = now; drawTimeline(t); keepVisible(t); setProg(o/outDur); }
+          }
+          if(rvfc) video.requestVideoFrameCallback(tick); else requestAnimationFrame(tick);
         };
-        iv = setInterval(tick, 40);   // keeps going if animation frames are throttled
-        requestAnimationFrame(tick);
+        iv = setInterval(() => { const t = video.currentTime; if(!done && (stopFlag || video.ended || t >= g.e - 0.012)) tick(); }, 50);   // garante a parada no fim do trecho
+        if(rvfc) video.requestVideoFrameCallback(tick); else requestAnimationFrame(tick);
       });
       video.pause();
       if(rec && rec.state === 'recording') rec.pause();
@@ -1045,7 +1111,9 @@ async function runEdit(record, range){
       await stopped;
     }
   } finally {
-    video.pause(); speaker.gain.value = 1; running = false; setBusy(false);
+    video.pause(); speaker.gain.value = 1; running = false; busyMark(null);
+    if(record) setRes(PREVIEW_MAX);
+    setBusy(false);
   }
   if(rec && !stopFlag && chunks.length) return new Blob(chunks, {type: (mime || chunks[0].type || 'video/webm').split(';')[0]});
   return null;
@@ -1110,12 +1178,13 @@ async function playRaw(btn, from, to, kept){
         if(done) return;
         const t = video.currentTime;
         if(stopFlag || video.ended || t >= to){ done = true; clearInterval(iv); res(); return; }
-        draw(t, kept ? srcToOut(t) : -1, segAt(t));
-        drawTimeline(t); keepVisible(t);
-        setProg((t - from)/Math.max(0.1, to - from));
-        requestAnimationFrame(tick);
+        if(t !== lastT){ lastT = t; draw(t, kept ? srcToOut(t) : -1, segAt(t));
+          const now = performance.now(); if(now - lastTl > 160){ lastTl = now; drawTimeline(t); keepVisible(t); setProg((t - from)/Math.max(0.1, to - from)); } }
+        if(video.requestVideoFrameCallback) video.requestVideoFrameCallback(tick); else requestAnimationFrame(tick);
       };
-      iv = setInterval(tick, 40); requestAnimationFrame(tick);
+      let lastT = -1, lastTl = 0;
+      iv = setInterval(() => { const t = video.currentTime; if(!done && (stopFlag || video.ended || t >= to)) tick(); }, 50);
+      if(video.requestVideoFrameCallback) video.requestVideoFrameCallback(tick); else requestAnimationFrame(tick);
     });
   } finally {
     video.pause(); running = false; setBusy(false); btn.textContent = '▶ Ouvir trecho selecionado';
@@ -1123,6 +1192,10 @@ async function playRaw(btn, from, to, kept){
   if(!interrupted) showStill(from);
 }
 $('selBtn').onclick = () => { const r = regionAt(cursor); playRaw($('selBtn'), r.s, r.e, r.kept); };
+$('readyPlay').onclick = () => { if(exporting) return; window.scrollTo({top: 0, behavior: 'smooth'}); if(!running) $('playBtn').click(); };
+{ let was = null; try { was = sessionStorage.getItem('ei-busy'); sessionStorage.removeItem('ei-busy'); } catch(e){}
+  if(was) $('loadStatus').textContent = 'O celular fechou o app ' + (was === 'load' ? 'enquanto abria o vídeo' : was === 'export' ? 'durante a exportação' : 'durante a prévia') +
+    ', provavelmente por falta de memória. Feche outros apps e tente de novo. Se continuar, grave em 1080p em vez de 4K (no iPhone: Ajustes › Câmera › Gravar Vídeo).'; }
 $('playBtn').onclick = async () => {
   if(running){ stopFlag = true; return; }
   interrupted = false;
