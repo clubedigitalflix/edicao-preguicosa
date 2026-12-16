@@ -21,3 +21,4 @@ A legenda usa arquivos da pasta `ia/`, que precisam ser servidos junto com o `in
 ## Créditos
 - Reconhecimento de fala: modelo Whisper (OpenAI, licença MIT), versão ONNX `onnx-community/whisper-base_timestamped`.
 - Execução no navegador: Transformers.js (Hugging Face, licença Apache-2.0) e ONNX Runtime Web (Microsoft, licença MIT).
+- Exportação quadro a quadro: mp4box.js (GPAC, licença BSD-3-Clause) e mp4-muxer (Vanilagy, licença MIT). As licenças estão na pasta lib.

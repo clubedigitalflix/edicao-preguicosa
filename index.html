@@ -95,7 +95,7 @@
 </style>
 </head>
 <body>
-<header>Edição <span>Preguiçosa</span><small id="ver">V9</small></header>
+<header>Edição <span>Preguiçosa</span><small id="ver">V10</small></header>
 <main>
   <section class="card" id="startCard">
     <label id="pick">
@@ -204,9 +204,10 @@
     <section class="card hidden" id="result">
       <h2>Vídeo pronto</h2>
       <video id="outVid" controls playsinline></video>
-      <div class="row" style="margin-top:10px">
+      <button id="shareBtn" class="pri hidden" style="width:100%;margin-top:10px">📲 Salvar na galeria</button>
+      <div class="hint hidden" id="galHint">No iPhone: toque em <b>Salvar na galeria</b> e depois em <b>Salvar vídeo</b>. Ele vai direto para o app Fotos.</div>
+      <div class="row" style="margin-top:8px">
         <a class="btn pri" id="dl" style="flex:1;text-align:center;text-decoration:none">Baixar</a>
-        <button id="shareBtn" class="hidden" style="flex:1">Compartilhar</button>
       </div>
       <div class="hint" id="fmtHint"></div>
     </section>
@@ -245,6 +246,7 @@ if(S.v !== 6){ S.v = 6; S.style = 'faixa'; }
 const save = () => { try { localStorage.setItem('ei-settings', JSON.stringify(S)); } catch(e){} };
 
 // ---------- state ----------
+let srcFile = null, frameSrc = null;   // arquivo escolhido; quadro vindo do decodificador (exportação)
 let fileURL = null, duration = 0, db = null, vo = null, pl = null, segs = [], cum = [], outDur = 0;
 let speechThr = null;
 let rawPcm = null, rawSr = 16000, audioBuf = null;   // audioBuf: áudio em qualidade cheia (toca e exporta)   // áudio original (para a IA da legenda)
@@ -296,6 +298,7 @@ function work(p, msg){
 // enquanto o aparelho lê o áudio (sem como medir), a barra anda devagar até o limite
 function creep(to){ clearInterval(workTimer); workTimer = setInterval(() => work(workP + (to - workP)*0.04), 250); }
 async function loadFile(f){
+  srcFile = f;
   const st = $('loadStatus');
   st.textContent = '';
   $('result').classList.add('hidden');
@@ -643,7 +646,8 @@ function zoomAt(outT){
   return z;
 }
 function draw(srcT, outT, k){
-  const W = cv.width, H = cv.height, vw = video.videoWidth, vh = video.videoHeight;
+  const img = frameSrc || video;
+  const W = cv.width, H = cv.height, vw = frameSrc ? frameSrc.displayWidth : video.videoWidth, vh = frameSrc ? frameSrc.displayHeight : video.videoHeight;
   const g = segs[k] || segs[0];
   const z = 1 + zoomAt(outT);
   const act = activeTitle(outT);
@@ -651,7 +655,7 @@ function draw(srcT, outT, k){
   const sw = vw/z, sh = vh/z;
   const sx = clamp(vw*0.5 - sw/2, 0, vw - sw), sy = clamp(vh*0.42 - sh/2, 0, vh - sh);
   ctx.fillStyle = '#000'; ctx.fillRect(0,0,W,H);
-  try { ctx.drawImage(video, sx, sy, sw, sh, 0, 0, W, H); } catch(e){}
+  try { ctx.drawImage(img, sx, sy, sw, sh, 0, 0, W, H); } catch(e){}
   if(logoImg){
     const lw = W*S.lsize/100, lh = lw*logoImg.height/logoImg.width, m = W*0.04;
     const x = S.lpos[1] === 'l' ? m : W - m - lw, y = S.lpos[0] === 't' ? m : H - m - lh;
@@ -1150,6 +1154,177 @@ function ensureAudio(){
 function useV(i){ curV = i; video = vids[i]; }
 // deixa o outro player parado no próximo corte, já carregado
 function primeV(v, t){ try { v.pause(); if(Math.abs(v.currentTime - t) > 0.02) v.currentTime = t; } catch(e){} }
+// ===== Exportação quadro a quadro (WebCodecs) =====
+// Em vez de tocar o vídeo e "filmar" a tela (que engasga com vídeo pesado, como 4K do iPhone),
+// lê cada quadro do arquivo com o decodificador do próprio aparelho, monta e grava.
+// Nenhum quadro se perde e o som fica sempre no lugar certo. Se o aparelho não tiver
+// o que precisa, o app volta ao jeito antigo.
+const libs = {};
+function loadLib(src){
+  return libs[src] || (libs[src] = new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = src; s.onload = res;
+    s.onerror = () => { delete libs[src]; rej(new Error('não carregou ' + src)); };
+    document.head.appendChild(s);
+  }));
+}
+class NoFast extends Error {}
+async function openTrack(file){
+  await loadLib('lib/mp4box.min.js');
+  const mf = MP4Box.createFile(); let info = null, err = null;
+  mf.onReady = i => info = i; mf.onError = e => err = e;
+  let off = 0;
+  while(!info && off < file.size){
+    const ab = await file.slice(off, off + (4<<20)).arrayBuffer(); ab.fileStart = off;
+    const nx = mf.appendBuffer(ab);
+    off = (typeof nx === 'number' && nx > off) ? nx : off + ab.byteLength;
+    if(err) throw new NoFast('arquivo: ' + err);
+  }
+  const vt = info && info.videoTracks[0];
+  if(!vt) throw new NoFast('sem faixa de vídeo');
+  const m = vt.matrix ? Array.from(vt.matrix) : [65536, 0, 0, 0, 65536];
+  if(m[1] || m[3] || m[0] < 0) throw new NoFast('vídeo girado');
+  const trak = mf.getTrackById(vt.id), samples = trak.samples;
+  const entry = trak.mdia.minf.stbl.stsd.entries[0], box = entry.avcC || entry.hvcC || entry.vpcC || entry.av1C;
+  let description;
+  if(box){ const ds = new DataStream(undefined, 0, DataStream.BIG_ENDIAN); box.write(ds); description = new Uint8Array(ds.buffer, 8); }
+  const el = trak.edts && trak.edts.elst && trak.edts.elst.entries[0];
+  const shift = el && el.media_time > 0 ? el.media_time : 0;   // começo real do vídeo (lista de edição)
+  const cfg = {codec: vt.codec, codedWidth: vt.video.width, codedHeight: vt.video.height, description};
+  const sup = await VideoDecoder.isConfigSupported(cfg).catch(() => ({supported: false}));
+  if(!sup.supported) throw new NoFast('não decodifica ' + vt.codec);
+  return {file, samples, cfg, shift, ts: vt.timescale, w: vt.video.width, h: vt.video.height};
+}
+async function pickVideoEnc(w, h){
+  for(const codec of ['avc1.640028', 'avc1.4d0028', 'avc1.42e028', 'avc1.640033']){
+    const c = {codec, width: w, height: h, bitrate: 7e6, framerate: 30, avc: {format: 'avc'}};
+    const s = await VideoEncoder.isConfigSupported(c).catch(() => ({supported: false}));
+    if(s.supported) return c;
+  }
+  throw new NoFast('não grava H.264');
+}
+// junta o som dos pedaços (com a mesma suavização de 10 ms da prévia), a 48 kHz estéreo
+async function renderPieceAudio(pieces, total){
+  const off = new OfflineAudioContext(2, Math.ceil(total*48000) + 1, 48000);
+  for(const p of pieces){
+    const n = off.createBufferSource(), g = off.createGain(), f = Math.min(0.01, p.d/4);
+    n.buffer = audioBuf;
+    g.gain.setValueAtTime(0, p.o); g.gain.linearRampToValueAtTime(1, p.o + f);
+    g.gain.setValueAtTime(1, p.o + p.d - f); g.gain.linearRampToValueAtTime(0, p.o + p.d);
+    n.connect(g); g.connect(off.destination); n.start(p.o, p.s, p.d);
+  }
+  return off.startRendering();
+}
+async function exportFast(pieces){
+  if(!window.VideoDecoder || !window.VideoEncoder || !window.AudioEncoder || !window.VideoFrame) throw new NoFast('sem WebCodecs');
+  if(!audioBuf || !srcFile) throw new NoFast('sem áudio guardado');
+  const aCfg = {codec: 'mp4a.40.2', sampleRate: 48000, numberOfChannels: 2, bitrate: 160000};
+  const aSup = await AudioEncoder.isConfigSupported(aCfg).catch(() => ({supported: false}));
+  if(!aSup.supported) throw new NoFast('não grava AAC');
+  const T = await openTrack(srcFile);
+  await loadLib('lib/mp4-muxer.js');
+  setRes(EXPORT_MAX);
+  const W = cv.width, H = cv.height, vCfg = await pickVideoEnc(W, H);
+  let o = 0; pieces.forEach(p => { p.d = p.e - p.s; p.o = o; o += p.d; });
+  const total = o, FPS = 30, nOut = Math.max(1, Math.round(total*FPS));
+
+  const target = new Mp4Muxer.ArrayBufferTarget();
+  const mux = new Mp4Muxer.Muxer({target, fastStart: 'in-memory', firstTimestampBehavior: 'offset',
+    video: {codec: 'avc', width: W, height: H, frameRate: FPS},
+    audio: {codec: 'aac', numberOfChannels: 2, sampleRate: 48000}});
+  let fail = null;
+  const venc = new VideoEncoder({output: (c, m) => mux.addVideoChunk(c, m), error: e => fail = e});
+  venc.configure(vCfg);
+  const aenc = new AudioEncoder({output: (c, m) => mux.addAudioChunk(c, m), error: e => fail = e});
+  aenc.configure(aCfg);
+
+  // --- som: pronto de uma vez
+  status('Exportando… preparando o som');
+  const mix = await renderPieceAudio(pieces, total);
+  const L = mix.getChannelData(0), R = mix.getChannelData(1), BL = 1024, len = Math.min(mix.length, Math.round(total*48000));
+  for(let i = 0; i < len; i += BL){
+    const n = Math.min(BL, len - i), d = new Float32Array(n*2);
+    d.set(L.subarray(i, i + n), 0); d.set(R.subarray(i, i + n), n);
+    const ad = new AudioData({format: 'f32-planar', sampleRate: 48000, numberOfFrames: n, numberOfChannels: 2, timestamp: Math.round(i*1e6/48000), data: d});
+    aenc.encode(ad); ad.close();
+    if(aenc.encodeQueueSize > 20) await new Promise(r => setTimeout(r, 0));
+  }
+
+  // --- imagem: quadro a quadro
+  const S_ = T.samples, tsc = T.ts;
+  const sec = x => (x.cts - T.shift)/tsc;
+  // guarda só o quadro da vez (cur) e poucos à frente (queue): o decodificador do celular tem pouco espaço
+  let queue = [], wake = null, cur = null, wantNow = -1, discard = false;
+  const take = f => { if(!cur || f.timestamp >= cur.timestamp){ if(cur) cur.close(); cur = f; } else f.close(); };
+  const dec = new VideoDecoder({output: f => {
+    if(discard) f.close(); else if(f.timestamp <= wantNow) take(f); else queue.push(f);
+    if(wake){ wake(); wake = null; }
+  }, error: e => fail = e});
+  dec.configure(T.cfg);
+  const waitOut = ms => new Promise(r => { wake = r; setTimeout(r, ms); });
+  // lê do arquivo um lote de quadros seguidos de uma vez só
+  async function feed(from, to){
+    const a = S_[from].offset, b = S_[to - 1].offset + S_[to - 1].size;
+    const buf = b - a < 24<<20 ? new Uint8Array(await T.file.slice(a, b).arrayBuffer()) : null;
+    for(let i = from; i < to; i++){
+      const s = S_[i];
+      const data = buf ? buf.subarray(s.offset - a, s.offset - a + s.size) : new Uint8Array(await T.file.slice(s.offset, s.offset + s.size).arrayBuffer());
+      dec.decode(new EncodedVideoChunk({type: s.is_sync ? 'key' : 'delta', timestamp: Math.round(sec(s)*1e6), duration: Math.round(s.duration/tsc*1e6), data}));
+    }
+  }
+  let n = 0;
+  const t0 = performance.now();
+  try {
+    for(const p of pieces){
+      if(stopFlag || fail) break;
+      // começa do quadro-chave antes do início do pedaço
+      let k = 0; for(let i = 0; i < S_.length; i++){ if(S_[i].dts/tsc > p.s + 3) break; if(S_[i].is_sync && sec(S_[i]) <= p.s + 0.001) k = i; }
+      dec.reset(); queue.forEach(f => f.close()); queue = []; if(cur){ cur.close(); cur = null; }
+      dec.configure(T.cfg);
+      let next = k, ended = false;
+      const endT = p.e + 0.5;
+      for(; n < nOut && n/FPS < p.o + p.d - 1e-6; n++){
+        if(stopFlag || fail) break;
+        const st = p.s + (n/FPS - p.o), want = (st + 0.5/FPS)*1e6 + 1000;   // +1 ms: evita erro de arredondamento na fronteira entre quadros
+        wantNow = want;
+        const settle = () => { queue.sort((a, b) => a.timestamp - b.timestamp); while(queue.length && queue[0].timestamp <= want) take(queue.shift()); };
+        settle();
+        // decodifica até aparecer um quadro depois do instante desejado
+        while(!queue.length && !ended){
+          if(next < S_.length && S_[next].dts/tsc <= endT + 1){
+            if(dec.decodeQueueSize < 4){ const to = Math.min(S_.length, next + 4); await feed(next, to); next = to; }
+            else await waitOut(30);
+          } else { await dec.flush(); ended = true; }
+          if(fail) throw fail;
+          settle();
+        }
+        if(!cur && queue.length) take(queue.shift());
+        frameSrc = cur;
+        draw(st, (p.o0 != null ? p.o0 : p.o) + (st - p.s), p.k);
+        frameSrc = null;
+        const vf = new VideoFrame(cv, {timestamp: Math.round(n*1e6/FPS), duration: Math.round(1e6/FPS)});
+        venc.encode(vf, {keyFrame: n % 60 === 0}); vf.close();
+        while(venc.encodeQueueSize > 4) await new Promise(r => setTimeout(r, 5));
+        if(n % 5 === 0){
+          setProg(n/nOut);
+          const el = (performance.now() - t0)/1000, left = n > 15 ? el*(nOut - n)/n : 0;
+          status(`Exportando… ${Math.round(100*n/nOut)}%` + (left > 3 ? ` · falta ~${Math.ceil(left)} s` : ''));
+          await new Promise(r => setTimeout(r, 0));
+        }
+      }
+    }
+    if(fail) throw fail;
+    if(stopFlag) return null;
+    await venc.flush(); await aenc.flush();
+    mux.finalize();
+    return new Blob([target.buffer], {type: 'video/mp4'});
+  } finally {
+    frameSrc = null; if(cur) cur.close(); queue.forEach(f => f.close());
+    try { dec.close(); } catch(e){} try { venc.close(); } catch(e){} try { aenc.close(); } catch(e){}
+    setRes(PREVIEW_MAX);
+  }
+}
+function status(t){ $('status').textContent = t; }
+
 function pickMime(){
   const c = ['video/mp4;codecs=avc1.42E01F,mp4a.40.2','video/mp4;codecs=avc1,mp4a','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
   for(const m of c) if(window.MediaRecorder && MediaRecorder.isTypeSupported(m)) return m;
@@ -1203,7 +1378,7 @@ async function playPieces(pieces, record){
     if(rec) rec.start(1000);
     try { await video.play(); } catch(e){}
     await new Promise(res => {
-      let i = 0, done = false, lastDraw = 0, lastTl = 0, iv;
+      let i = 0, done = false, lastDraw = 0, lastTl = 0, lastSeek = 0, iv;
       const minGap = record ? 1000/32 : 0;
       const step = () => {
         if(done) return;
@@ -1225,7 +1400,8 @@ async function playPieces(pieces, record){
         if(!video.seeking && audioBuf && useAc){
           const dv = video.currentTime - want;
           if(window.__eiDvs) window.__eiDvs.push(+dv.toFixed(3));   // diagnóstico
-          if(Math.abs(dv) > 0.25) video.currentTime = Math.min(p.e - 0.02, want + 0.08);
+          // pula no máximo 1 vez a cada 1,5 s: pular toda hora é o que congelava a imagem em vídeo pesado
+          if(Math.abs(dv) > 0.25 && performance.now() - lastSeek > 1500){ lastSeek = performance.now(); video.currentTime = Math.min(p.e - 0.02, want + 0.08); }
           else video.playbackRate = clamp(1 - dv*1.5, 0.85, 1.15);
         }
         const nowMs = performance.now();
@@ -1329,10 +1505,19 @@ $('expBtn').onclick = async () => {
   if(!window.MediaRecorder){ $('status').textContent = 'Este navegador não consegue exportar vídeo. Tente o Chrome atualizado.'; return; }
   try { if(navigator.wakeLock) wakeLock = await navigator.wakeLock.request('screen'); } catch(e){}
   const t0 = performance.now();
-  let blob = null;
-  exporting = true;
-  try { blob = await runEdit(true); }
-  catch(err){ console.error(err); $('status').textContent = 'Erro ao exportar: ' + err.message; }
+  let blob = null, how = '';
+  exporting = true; how = '';
+  // 1º: quadro a quadro (sem engasgos). Se o aparelho não tiver suporte, volta ao jeito antigo.
+  running = true; stopFlag = false; busyMark('export'); setBusy(true, true);
+  try {
+    const pieces = segs.map((g, k) => ({s: g.s, e: g.e, k, o0: cum[k]})).filter(p => p.e - p.s > 0.03);
+    blob = await exportFast(pieces); how = 'quadro a quadro';
+  } catch(err){ console.warn(err); how = 'tempo real (' + (err && err.message || err) + ')'; }
+  finally { running = false; busyMark(null); setBusy(false); }
+  if(!blob && !stopFlag){
+    try { blob = await runEdit(true); }
+    catch(err){ console.error(err); $('status').textContent = 'Erro ao exportar: ' + err.message; }
+  }
   exporting = false;
   try { wakeLock && wakeLock.release(); } catch(e){}
   if(!blob){ $('status').textContent = stopFlag ? 'Exportação cancelada.' : ''; return; }
@@ -1349,9 +1534,13 @@ $('expBtn').onclick = async () => {
   };
   const file = new File([blob], dl.download, {type: blob.type});
   const sb = $('shareBtn');
-  if(navigator.canShare && navigator.canShare({files:[file]})){ sb.classList.remove('hidden'); sb.onclick = () => navigator.share({files:[file]}).catch(()=>{}); }
-  else sb.classList.add('hidden');
-  $('fmtHint').textContent = `Formato ${ext.toUpperCase()} · ${(blob.size/1048576).toFixed(1)} MB · exportado em ${((performance.now()-t0)/1000).toFixed(0)}s` + (ext === 'webm' ? ' · Este aparelho não grava MP4; o arquivo WEBM pode precisar ser convertido para algumas redes.' : '');
+  // no celular, "Salvar na galeria" abre a folha do sistema; no iPhone é só tocar em "Salvar vídeo"
+  if(navigator.canShare && navigator.canShare({files:[file]})){
+    sb.classList.remove('hidden'); dl.classList.remove('pri'); dl.textContent = 'Baixar arquivo';
+    $('galHint').classList.remove('hidden');
+    sb.onclick = () => navigator.share({files:[file]}).catch(() => {});
+  } else { sb.classList.add('hidden'); dl.classList.add('pri'); dl.textContent = 'Baixar'; $('galHint').classList.add('hidden'); }
+  $('fmtHint').textContent = `Formato ${ext.toUpperCase()} · ${(blob.size/1048576).toFixed(1)} MB · exportado em ${((performance.now()-t0)/1000).toFixed(0)}s · ${how || 'tempo real'}` + (ext === 'webm' ? ' · Este aparelho não grava MP4; o arquivo WEBM pode precisar ser convertido para algumas redes.' : '');
   $('result').classList.remove('hidden');
   $('result').scrollIntoView({behavior:'smooth'});
   showStill(cursor);
