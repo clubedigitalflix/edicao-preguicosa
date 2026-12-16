@@ -12,6 +12,7 @@
   body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-bottom:96px}
   header{padding:calc(14px + env(safe-area-inset-top)) 16px 14px;font-weight:800;font-size:18px;letter-spacing:.2px;border-bottom:1px solid var(--line)}
   header span{color:var(--acc)}
+  header small{float:right;font-size:12px;font-weight:700;color:var(--mut);border:1px solid var(--line);border-radius:6px;padding:2px 7px;margin-top:2px}
   main{max-width:560px;margin:0 auto;padding:12px}
   .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
   h2{font-size:14px;text-transform:uppercase;letter-spacing:.6px;color:var(--mut);margin:0 0 10px}
@@ -94,7 +95,7 @@
 </style>
 </head>
 <body>
-<header>Edição <span>Preguiçosa</span></header>
+<header>Edição <span>Preguiçosa</span><small id="ver">V5</small></header>
 <main>
   <section class="card" id="startCard">
     <label id="pick">
@@ -339,7 +340,7 @@ async function loadFile(f){
   work(1, 'Pronto!'); busyMark(null);
   const red = duration - outDur;
   $('readyTitle').textContent = !audioOk ? '⚠️ Não consegui cortar este vídeo' : segs.length > 1 ? '✅ Pronto! Seu vídeo já foi editado.' : '⚠️ Nenhum corte foi feito';
-  $('readyDiag').textContent = `Detalhes: ${f.type || 'sem tipo'} · ${(f.size/1048576).toFixed(0)} MB · ${video.videoWidth}x${video.videoHeight} · ${fmt(duration)} · áudio: ${audioOk ? how : 'falhou'}${errs.length ? ' · ' + errs.join(' | ') : ''}${audioOk && vo ? ` · voz ${Math.round(100*vo.reduce((q, x) => q + x, 0)/vo.length)}%` : ''}`;
+  $('readyDiag').textContent = `${$('ver').textContent} · Detalhes: ${f.type || 'sem tipo'} · ${(f.size/1048576).toFixed(0)} MB · ${video.videoWidth}x${video.videoHeight} · ${fmt(duration)} · áudio: ${audioOk ? how : 'falhou'}${errs.length ? ' · ' + errs.join(' | ') : ''}${audioOk && vo ? ` · voz ${Math.round(100*vo.reduce((q, x) => q + x, 0)/vo.length)}%` : ''}`;
   $('readyMsg').textContent = !audioOk ? 'Não consegui ler o áudio deste vídeo, então nada foi cortado. Você ainda pode pôr títulos, zoom e logo.'
     : segs.length > 1 ? `Tirei ${red.toFixed(1).replace('.', ',')} s de pausas e barulhos (${segs.length - 1} cortes). O vídeo ficou com ${fmt(outDur)}.` : 'Não encontrei pausas longas para cortar.';
   if(big) $('readyMsg').textContent += ' Este vídeo está em 4K, que é bem pesado para o celular. Se travar, grave em 1080p (no iPhone: Ajustes › Câmera › Gravar Vídeo › 1080p a 30 qps).';
