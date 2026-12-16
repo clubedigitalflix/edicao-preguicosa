@@ -95,7 +95,7 @@
 </style>
 </head>
 <body>
-<header>Edição <span>Preguiçosa</span><small id="ver">V8</small></header>
+<header>Edição <span>Preguiçosa</span><small id="ver">V9</small></header>
 <main>
   <section class="card" id="startCard">
     <label id="pick">
@@ -347,7 +347,7 @@ async function loadFile(f){
   work(1, 'Pronto!'); busyMark(null);
   const red = duration - outDur;
   $('readyTitle').textContent = !audioOk ? '⚠️ Não consegui cortar este vídeo' : segs.length > 1 ? '✅ Pronto! Seu vídeo já foi editado.' : '⚠️ Nenhum corte foi feito';
-  $('readyDiag').textContent = `${$('ver').textContent} · Detalhes: ${f.type || 'sem tipo'} · ${(f.size/1048576).toFixed(0)} MB · ${video.videoWidth}x${video.videoHeight} · ${fmt(duration)} · áudio: ${audioOk ? how : 'falhou'}${errs.length ? ' · ' + errs.join(' | ') : ''}${audioOk && vo ? ` · voz ${Math.round(100*vo.reduce((q, x) => q + x, 0)/vo.length)}%` : ''}`;
+  $('readyDiag').textContent = `${$('ver').textContent} · Detalhes: ${f.type || 'sem tipo'} · ${(f.size/1048576).toFixed(0)} MB · ${video.videoWidth}x${video.videoHeight} · ${fmt(duration)} · áudio: ${audioOk ? how + ' (' + a.info + ')' : 'falhou'}${errs.length ? ' · ' + errs.join(' | ') : ''}${audioOk && vo ? ` · voz ${Math.round(100*vo.reduce((q, x) => q + x, 0)/vo.length)}%` : ''}`;
   $('readyMsg').textContent = !audioOk ? 'Não consegui ler o áudio deste vídeo, então nada foi cortado. Você ainda pode pôr títulos, zoom e logo.'
     : segs.length > 1 ? `Tirei ${red.toFixed(1).replace('.', ',')} s de pausas e barulhos (${segs.length - 1} cortes). O vídeo ficou com ${fmt(outDur)}.` : 'Não encontrei pausas longas para cortar.';
   if(big) $('readyMsg').textContent += ' Este vídeo está em 4K, que é bem pesado para o celular. Se travar, grave em 1080p (no iPhone: Ajustes › Câmera › Gravar Vídeo › 1080p a 30 qps).';
@@ -438,6 +438,7 @@ async function analyzeAudio(buf, onProg, mode, limit){
     const lp = off.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 4000;
     src.connect(hp); hp.connect(hp2); hp2.connect(lp); lp.connect(off.destination); src.start();
     data = (await off.startRendering()).getChannelData(0);
+    if(peak(data) < 1e-4 && peak(ab.getChannelData(0)) > 1e-3) throw new Error('filtro mudo');   // alguns celulares devolvem silêncio aqui
   } catch(e){ data = ab.getChannelData(0); sr = ab.sampleRate; }
   // 3) energy in dB every 10 ms, lightly smoothed
   const win = Math.round(sr*HOP), n = Math.floor(data.length / win);
@@ -472,9 +473,22 @@ async function analyzeAudio(buf, onProg, mode, limit){
     }
     vo[i] = best > 0.6 ? 1 : 0; pl[i] = bl ? sr2/bl : 0;
   }
-  return {db: out, vo, pl};
+  // confere se o áudio lido faz sentido; se não, o app tenta outro jeito de ler
+  const q = a => srt[Math.floor(a*(srt.length - 1))];
+  const range = q(0.9) - q(0.1), voz = vo.reduce((t, v) => t + v, 0)/Math.max(1, n);
+  const info = `${ab.numberOfChannels}ch ${Math.round(ab.sampleRate/1000)}kHz ${ab.duration.toFixed(1)}s, faixa ${Math.round(range)}dB, voz ${Math.round(voz*100)}%`;
+  if(mode !== 'pcm'){
+    let bad = '';
+    if(ab.duration < duration*0.85) bad = 'curto';
+    else if(q(0.99) < -60) bad = 'mudo';
+    else if(range < 8) bad = 'sem pausas';
+    else if(voz < 0.03) bad = 'sem voz';
+    if(bad) throw new Error(`áudio ${bad} (${info})`);
+  }
+  return {db: out, vo, pl, info};
 }
 
+function peak(d){ let m = 0; for(let i = 0; i < d.length; i += 7){ const v = Math.abs(d[i]); if(v > m) m = v; } return m; }
 // threshold that best separates "background" from "voice" (Otsu on the dB histogram)
 function otsu(vals, lo, hi){
   const B = Math.max(8, Math.round(hi - lo)), h = new Float64Array(B);
