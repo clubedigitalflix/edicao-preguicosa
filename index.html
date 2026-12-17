@@ -104,6 +104,8 @@
   #status{font-size:13px;color:var(--mut);margin-top:8px;min-height:18px}
   #result video{width:100%;max-height:60vh;border-radius:10px;background:#000}
   .hidden{display:none!important}
+  .brand{display:flex;align-items:center;justify-content:center;gap:10px;margin:18px 0 4px;color:var(--mut);font-size:13px}
+  .brand img{height:52px;width:auto;border-radius:6px}
   #lazyLine{min-height:34vh;margin:18px 0 6px;padding:0 6px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:clamp(22px,6.6vw,30px);line-height:1.35;font-weight:700;font-style:italic;color:var(--acc);transition:opacity .5s}
   #workBar{height:14px;background:#2a2f3a;border-radius:8px;overflow:hidden;margin:14px 0 6px}
   #workBar i{display:block;height:100%;width:0;background:var(--acc);transition:width .3s}
@@ -115,7 +117,7 @@
 </style>
 </head>
 <body>
-<header>Edição <span>Preguiçosa</span><small id="ver">V26</small></header>
+<header>Edição <span>Preguiçosa</span><small id="ver">V27</small></header>
 <main>
   <section class="card" id="startCard">
     <label id="pick">
@@ -124,6 +126,7 @@
       <input type="file" id="file" accept="video/*" hidden>
     </label>
     <div id="loadStatus" class="hint"></div>
+    <div class="brand">um produto <img src="img/clube-digital-flix.png" alt="Clube Digital Flix"></div>
   </section>
   <section class="card hidden" id="workCard">
     <h2 style="color:var(--txt);font-size:17px;text-transform:none;letter-spacing:0">Editando seu vídeo…</h2>
@@ -133,6 +136,7 @@
     <button class="pri hidden" id="workTap" style="width:100%;margin-top:12px">▶ Toque aqui para continuar</button>
     <div id="lazyLine" aria-live="polite"></div>
     <div class="hint" style="text-align:center;margin-top:10px"><b>Não precisa fazer nada:</b> o app já está cortando e editando o vídeo sozinho. Quando terminar, ele mostra o vídeo pronto.<br>Deixe esta tela aberta. Tudo é feito no seu aparelho.</div>
+    <div class="brand">um produto <img src="img/clube-digital-flix.png" alt="Clube Digital Flix"></div>
   </section>
 
   <div id="editor" class="hidden">
