@@ -126,7 +126,7 @@
 </style>
 </head>
 <body>
-<header>Edição <span>Preguiçosa</span><small id="ver">V29</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
+<header>Edição <span>Preguiçosa</span><small id="ver">V30</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
 <main>
   <section class="card" id="startCard">
     <label id="pick">
@@ -965,8 +965,9 @@ tl.addEventListener('click', async e => {
   const r = tl.getBoundingClientRect();
   const t = clamp((e.clientX - r.left)/r.width, 0, 1)*duration;
   await stopPlayback();   // se algo estiver tocando, para e seleciona o novo ponto
-  pausedAt = t; showStill(t);   // o ▶ do vídeo continua deste ponto
   const rg = regionAt(t);
+  const t0 = rg.s;   // tocou num pedaço: o cursor vai para o INÍCIO dele (o ▶ começa dali)
+  pausedAt = t0; await showStill(t0);
   if(rg.kept) fineOpen(rg); else fineHide();
 });
 // ===== Ajuste fino do corte =====
