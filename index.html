@@ -95,7 +95,7 @@
 </style>
 </head>
 <body>
-<header>Edição <span>Preguiçosa</span><small id="ver">V12</small></header>
+<header>Edição <span>Preguiçosa</span><small id="ver">V13</small></header>
 <main>
   <section class="card" id="startCard">
     <label id="pick">
@@ -1177,6 +1177,20 @@ function ensureAudio(){
   master.connect(speaker); speaker.connect(actx.destination); master.connect(recDest);
   fader = master;
 }
+// iPhone: o som do app tocava mudo com a chave de silêncio ligada, e o iOS às vezes "interrompe"
+// o motor de som (teclado, notificação). Isto roda DENTRO do toque: pede som de mídia, recria o
+// motor se ele foi interrompido e toca um silêncio curtinho para destravar.
+try { if(navigator.audioSession) navigator.audioSession.type = 'playback'; } catch(e){}   // som de mídia: ignora a chave de silêncio
+function unlockAudio(){
+  try { if(navigator.audioSession) navigator.audioSession.type = 'playback'; } catch(e){}
+  ensureAudio();
+  if(actx.state === 'closed' || actx.state === 'interrupted'){
+    try { actx.close(); } catch(e){}
+    actx = null; elemSrc = null; ensureAudio();
+  }
+  try { actx.resume(); } catch(e){}
+  try { const b = actx.createBuffer(1, 1, actx.sampleRate), n = actx.createBufferSource(); n.buffer = b; n.connect(actx.destination); n.start(0); } catch(e){}
+}
 function useV(i){ curV = i; video = vids[i]; }
 // deixa o outro player parado no próximo corte, já carregado
 function primeV(v, t){ try { v.pause(); if(Math.abs(v.currentTime - t) > 0.02) v.currentTime = t; } catch(e){} }
@@ -1508,8 +1522,7 @@ async function playPieces(pieces, record){
   running = true; stopFlag = false;
   busyMark(record ? 'export' : 'play');
   setRes(record ? EXPORT_MAX : PREVIEW_MAX);
-  ensureAudio();
-  try { actx.resume(); } catch(e){}   // ainda dentro do toque (o iPhone exige)
+  unlockAudio();   // ainda dentro do toque (o iPhone exige)
   speaker.gain.value = record ? 0 : 1;
   setBusy(true, record);
   let rec = null, chunks = [], mime = '';
@@ -1523,6 +1536,7 @@ async function playPieces(pieces, record){
     await new Promise(r => setTimeout(r, 60));
     if(actx.state !== 'running'){ try { await withTimeout(actx.resume(), 1500, 'som'); } catch(e){} }
     const useAc = actx.state === 'running';
+    if(!useAc && audioBuf && !record) status('Sem som? Toque de novo em ▶ para liberar o som do iPhone.');
     const pc0 = performance.now()/1000, ac0 = actx.currentTime;
     const now = () => useAc ? actx.currentTime : ac0 + (performance.now()/1000 - pc0);
     const t0 = now() + 0.15;
@@ -1675,6 +1689,7 @@ $('expBtn').onclick = async () => {
   try { if(navigator.wakeLock) wakeLock = await navigator.wakeLock.request('screen'); } catch(e){}
   const t0 = performance.now();
   let blob = null, how = '';
+  const zInfo = `zoom ${LVL[S.zoom] || S.zoom}: ${zplan.filter((b, i) => i && b.z !== zplan[i-1].z).length} trocas`;
   exporting = true; how = '';
   // 1º: quadro a quadro (sem engasgos). Se o aparelho não tiver suporte, volta ao jeito antigo.
   running = true; stopFlag = false; busyMark('export'); setBusy(true, true);
@@ -1711,7 +1726,7 @@ $('expBtn').onclick = async () => {
     $('galHint').classList.remove('hidden');
     sb.onclick = () => navigator.share({files:[file]}).catch(() => {});
   } else { sb.classList.add('hidden'); dl.classList.add('pri'); dl.textContent = 'Baixar'; $('galHint').classList.add('hidden'); }
-  $('fmtHint').textContent = `Formato ${ext.toUpperCase()} · ${(blob.size/1048576).toFixed(1)} MB · exportado em ${((performance.now()-t0)/1000).toFixed(0)}s · ${how || 'tempo real'}` + (ext === 'webm' ? ' · Este aparelho não grava MP4; o arquivo WEBM pode precisar ser convertido para algumas redes.' : '');
+  $('fmtHint').textContent = `Formato ${ext.toUpperCase()} · ${(blob.size/1048576).toFixed(1)} MB · exportado em ${((performance.now()-t0)/1000).toFixed(0)}s · ${zInfo} · ${how || 'tempo real'}` + (ext === 'webm' ? ' · Este aparelho não grava MP4; o arquivo WEBM pode precisar ser convertido para algumas redes.' : '');
   $('result').classList.remove('hidden');
   $('result').scrollIntoView({behavior:'smooth'});
   showStill(cursor);
