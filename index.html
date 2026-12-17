@@ -133,7 +133,7 @@
 </style>
 </head>
 <body>
-<header>Edição <span>Preguiçosa</span><small id="ver">V36</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
+<header>Edição <span>Preguiçosa</span><small id="ver">V37</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
 <main>
   <section class="card" id="startCard">
     <label id="pick">
@@ -239,6 +239,7 @@
         <div id="capAsk" class="hidden">
           <b>📦 Pacote de legendas: 250 MB</b>
           <div class="hint" style="margin:6px 0 10px">Para fazer a legenda, o app precisa baixar a IA de legendas uma única vez. Por causa do tamanho, pode demorar um pouco para baixar (use o Wi-Fi). Depois ela fica guardada no seu celular e não baixa de novo. Deseja baixar mesmo assim?</div>
+          <button id="capAskOuvir" style="width:100%;margin:0 0 10px">🔊 Ouvir explicação</button>
           <div class="row"><button id="capAskYes" class="pri" style="flex:1">Baixar</button><button id="capAskNo" style="flex:1">Agora não</button></div>
         </div>
         <div class="cores" id="capCores"></div>
@@ -1323,7 +1324,7 @@ function paintCap(){
   $('capBody').classList.toggle('hidden', !on);
   $('capEdit').classList.toggle('hidden', !on || !capWords.length);
   if(on && !capWords.length && !capBusy && duration) capStartOrAsk();
-  if(!on) $('capAsk').classList.add('hidden');
+  if(!on){ $('capAsk').classList.add('hidden'); avisoStop(); }
 }
 // pedaços de até ~28 s de fala (só o que fica no vídeo), cortados nas pausas
 function capPieces(){
@@ -1353,18 +1354,31 @@ async function iaGuardada(){
   try { const c = await caches.open(IA_CACHE); for(const f of IA_FILES){ if(!(await c.match(new URL(f, location.href).href))) return false; } return true; }
   catch(e){ return false; }
 }
+// áudio do aviso: a explicação gravada toca sozinha quando o aviso aparece (depois de um toque)
+var avisoAud = new Audio('audio/aviso-legenda.mp3'); avisoAud.preload = 'auto';
+let avisoTocou = false;
+function avisoBtn(){ $('capAskOuvir').textContent = !avisoAud.paused && !avisoAud.muted ? '■ Parar' : (avisoTocou ? '🔊 Ouvir de novo' : '🔊 Ouvir explicação'); }
+avisoAud.onplaying = () => { if(!avisoAud.muted) avisoTocou = true; avisoBtn(); };
+avisoAud.onpause = avisoAud.onended = avisoBtn;
+function avisoPlay(){ try { avisoAud.currentTime = 0; } catch(e){} avisoAud.muted = false; const p = avisoAud.play(); if(p) p.catch(avisoBtn); avisoBtn(); }
+function avisoStop(){ if(!avisoAud) return; if(!avisoAud.paused) avisoAud.pause(); avisoAud.muted = false; avisoBtn(); }
+$('capAskOuvir').onclick = () => (avisoAud.paused || avisoAud.muted) ? avisoPlay() : avisoStop();
 let capAskOk = false;
 async function capStartOrAsk(){
-  if(capAskOk || await iaGuardada()){ $('capAsk').classList.add('hidden'); if(S.cap === 'sim' && !capWords.length && !capBusy) genCaptions(); return; }
-  if(S.cap !== 'sim') return;
+  // ainda dentro do toque: já "destrava" o áudio no iPhone (mudo), antes de conferir se a IA está guardada
+  const gesto = !capAskOk && navigator.userActivation && navigator.userActivation.isActive;
+  if(gesto && avisoAud.paused){ avisoAud.muted = true; const p = avisoAud.play(); if(p) p.catch(() => {}); }
+  if(capAskOk || await iaGuardada()){ avisoStop(); $('capAsk').classList.add('hidden'); if(S.cap === 'sim' && !capWords.length && !capBusy) genCaptions(); return; }
+  if(S.cap !== 'sim'){ avisoStop(); return; }
   $('capAsk').classList.remove('hidden'); $('capStatus').textContent = '';
+  if(gesto) avisoPlay(); else avisoBtn();
 }
 $('capAskYes').onclick = async () => {
-  capAskOk = true; $('capAsk').classList.add('hidden');
+  avisoStop(); capAskOk = true; $('capAsk').classList.add('hidden');
   try { if(navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch(e){}   // pede para o celular não apagar
   if(S.cap === 'sim' && !capWords.length && !capBusy && duration) genCaptions();
 };
-$('capAskNo').onclick = () => { $('capAsk').classList.add('hidden'); $('capSeg').querySelector('[data-v=nao]').click(); };
+$('capAskNo').onclick = () => { avisoStop(); $('capAsk').classList.add('hidden'); $('capSeg').querySelector('[data-v=nao]').click(); };
 function genCaptions(modelo){
   modelo = 'small';   // só a legenda precisa (a rápida errava demais e dava trabalho corrigir)
   if(!rawPcm){ $('capStatus').textContent = 'Não foi possível ler o áudio deste vídeo.'; return; }
