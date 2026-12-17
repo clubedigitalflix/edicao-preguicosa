@@ -23,6 +23,9 @@
   header small{float:right;font-size:12px;font-weight:700;color:var(--mut);border:1px solid var(--line);border-radius:6px;padding:2px 7px;margin-top:2px}
   main{max-width:560px;margin:0 auto;padding:12px}
   .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+  .card.sec{border-left:4px solid var(--sc);margin-bottom:18px;background:linear-gradient(180deg,color-mix(in srgb,var(--sc) 9%,var(--card)) 0,var(--card) 64px)}
+  .card.sec.alt{background:linear-gradient(180deg,color-mix(in srgb,var(--sc) 9%,#1e222b) 0,#1e222b 64px)}
+  .card.sec h2{color:var(--sc);font-size:15px}
   h2{font-size:14px;text-transform:uppercase;letter-spacing:.6px;color:var(--mut);margin:0 0 10px}
   button,.btn{font:inherit;border:0;border-radius:10px;padding:11px 14px;background:#2a2f3a;color:var(--txt);cursor:pointer;font-weight:600}
   button.pri,.btn.pri{background:var(--acc);color:#111}
@@ -128,7 +131,7 @@
 </style>
 </head>
 <body>
-<header>Edição <span>Preguiçosa</span><small id="ver">V33</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
+<header>Edição <span>Preguiçosa</span><small id="ver">V34</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
 <main>
   <section class="card" id="startCard">
     <label id="pick">
@@ -182,8 +185,8 @@
       <div class="row" style="margin-top:8px"><button id="addHere" style="flex:1">+ Título neste ponto</button></div>
     </section>
 
-    <section class="card">
-      <h2>Cortes</h2>
+    <section class="card sec" style="--sc:#ff8a3d">
+      <h2>✂ Cortes</h2>
       <label class="f" style="margin-top:0">Velocidade do vídeo</label>
       <div class="seg" id="speedSeg">
         <button data-v="1">1x</button><button data-v="1.1">1.1x</button><button data-v="1.2">1.2x</button><button data-v="1.5">1.5x</button><button data-v="2">2x</button>
@@ -196,8 +199,8 @@
       <input type="range" id="pause" min="0.1" max="1" step="0.05">
     </section>
 
-    <section class="card">
-      <h2>Trechos: títulos e zoom</h2>
+    <section class="card sec alt" style="--sc:#3dc8ff">
+      <h2>🎬 Trechos: títulos e zoom</h2>
       <div class="hint" style="margin:0 0 8px">Toque em ▶ para ouvir cada trecho e em + para pôr um título nele. O zoom alterna entre perto e longe: 1 troca em trechos de até 5 s, a cada 3 s em trechos de 6 a 9 s, a cada 5 s de 10 a 20 s e a cada 7 s acima disso, sempre numa pausa da fala.</div>
       <label class="f" style="margin-top:0">Zoom</label>
       <div class="seg" id="zoomSeg">
@@ -212,8 +215,8 @@
     </section>
 
 
-    <section class="card">
-      <h2>Logomarca</h2>
+    <section class="card sec" style="--sc:#b67cff">
+      <h2>🏷 Logomarca</h2>
       <div class="row">
         <label class="btn" style="flex:1;text-align:center">Escolher imagem<input type="file" id="logoFile" accept="image/*" hidden></label>
         <img id="logoPrev" alt="">
@@ -227,8 +230,8 @@
       <input type="range" id="logoSize" min="8" max="40" step="1">
     </section>
 
-    <section class="card" id="capCard">
-      <h2>Legenda</h2>
+    <section class="card sec alt" id="capCard" style="--sc:#ffd400">
+      <h2>💬 Legenda</h2>
       <div class="seg" id="capSeg"><button data-v="nao">Sem legenda</button><button data-v="sim">Com legenda</button></div>
       <div id="capBody" class="hidden">
         <div class="cores" id="capCores"></div>
@@ -249,8 +252,8 @@
       </div>
     </section>
 
-    <section class="card" id="musCard">
-      <h2>Música de fundo</h2>
+    <section class="card sec" id="musCard" style="--sc:#3ddc84">
+      <h2>🎵 Música de fundo</h2>
       <div class="seg" id="musSeg"><button data-v="nao">Sem música</button><button data-v="sim">Com música</button></div>
       <div id="musBody" class="hidden">
         <div id="musList"></div>
@@ -891,7 +894,7 @@ async function showStill(t){
   if(running) return;
   cursor = t;
   let fr = null;
-  if(pxChunks && pxFailed < 3){ try { fr = await withTimeout(stillFrame(t), 4000, 'imagem'); } catch(e){ fr = null; } if(running || cursor !== t){ if(fr) fr.close(); return; } }
+  if(pxChunks && pxOk()){ try { fr = await withTimeout(stillFrame(t), 4000, 'imagem'); } catch(e){ fr = null; } if(running || cursor !== t){ if(fr) fr.close(); return; } }
   if(!fr) await seekTo(t);
   const k = segAt(t);
   // if a title starts here, show it mid-animation
@@ -1541,7 +1544,7 @@ async function vidToggle(){
   if(from == null || from >= lastEnd - 0.1) from = 0;
   interrupted = false; pvFull = true;
   try { await runEdit(false, from > 0 ? {from, to: Infinity} : null); }
-  catch(e){ console.warn(e); $('status').textContent = 'A prévia deu erro: ' + (e && e.message || e) + '. Toque de novo no ▶.'; pxFailed++; }
+  catch(e){ console.warn(e); $('status').textContent = 'A prévia deu erro: ' + (e && e.message || e) + '. Toque de novo no ▶.'; pxFail(); }
   finally { pvFull = false; }
   if(!interrupted){ pausedAt = null; showStill(cursor); }
 }
@@ -1905,7 +1908,11 @@ function status(t){ $('status').textContent = t; }
 // Vídeo pesado (ex.: 4K do iPhone) trava a prévia. Ao abrir, o app faz uma cópia pequena
 // (no máximo 1280 px), com quadro-chave a cada 10 quadros para pular de trecho na hora.
 // A prévia usa a cópia; a exportação continua usando o vídeo ORIGINAL em qualidade cheia.
-let proxyURL = null, pxFailed = 0;   // falhas seguidas da prévia quadro a quadro (com 3, usa o player de vídeo)
+let proxyURL = null, pxFailed = 0, pxFailT = 0;   // falhas seguidas da prévia quadro a quadro (com 3, usa o player de vídeo)
+// depois de 3 falhas usa o player de vídeo, mas só por um tempo: passados 8 s tenta de novo o quadro a quadro
+// (no iPhone a falha costuma ser passageira, ex.: memória ocupada pela IA da legenda)
+const pxOk = () => pxFailed < 3 || Date.now() - pxFailT > 8000;
+const pxFail = () => { pxFailed++; pxFailT = Date.now(); };
 // ===== Prévia quadro a quadro =====
 // O player de vídeo do iPhone atrasa e engasga ao pular de trecho. A prévia agora monta a imagem
 // a partir da cópia leve guardada na memória (quadro-chave a cada 10 quadros): o som manda e
@@ -2074,21 +2081,31 @@ async function playPieces(pieces, record){
     stillClose();
     if(document.activeElement && document.activeElement.blur) document.activeElement.blur();
   }
-  let fps = !record && pxChunks && audioBuf && pxFailed < 3 ? [pieceDec(), pieceDec()] : null;   // prévia quadro a quadro
+  if(!record && capBusy) status('A legenda ainda está sendo feita: a prévia pode engasgar até ela terminar.');
+  let fps = !record && pxChunks && audioBuf && pxOk() ? [pieceDec(), pieceDec()] : null;   // prévia quadro a quadro
   try {
     vids.forEach(v => { v.muted = true; v.playbackRate = 1; });
     if(fps){
       try {
         fps[0].start(0, pieces[0]); if(pieces[1]) fps[1].start(1, pieces[1]);
         // só solta o som quando a primeira imagem já está pronta (na 1ª prévia o iPhone demora para "acordar")
-        const tw = performance.now(); let f0 = null;
+        let tw = performance.now(), f0 = null;
         while(performance.now() - tw < 2500 && !(f0 = fps[0].frameAt(pieces[0].s))) await new Promise(r => setTimeout(r, 15));
+        if(!f0 && !stopFlag){
+          // não veio imagem: refaz os decodificadores uma vez (o iPhone às vezes perde o primeiro) antes de desistir
+          fps.forEach(d => { try { d.close(); } catch(x){} });
+          await new Promise(r => setTimeout(r, 300));
+          fps = [pieceDec(), pieceDec()];
+          fps[0].start(0, pieces[0]); if(pieces[1]) fps[1].start(1, pieces[1]);
+          tw = performance.now();
+          while(performance.now() - tw < 3000 && !(f0 = fps[0].frameAt(pieces[0].s))) await new Promise(r => setTimeout(r, 15));
+        }
         if(f0){ frameSrc = f0; draw(pieces[0].s, pieces[0].o0, pieces[0].k); frameSrc = null; pxFailed = 0; }
         else throw new Error('sem imagem');
       } catch(e){
         // o iPhone pode "desligar" o decodificador (ex.: depois de abrir a galeria para escolher a logo):
         // volta a usar o player de vídeo para a prévia não ficar parada
-        console.warn('prévia quadro a quadro falhou', e); pxFailed++;
+        console.warn('prévia quadro a quadro falhou', e); pxFail();
         fps.forEach(d => { try { d.close(); } catch(x){} }); fps = null;
       }
     }
@@ -2269,7 +2286,7 @@ $('playBtn').onclick = async () => {
   if(running){ stopFlag = true; return; }
   interrupted = false; pausedAt = null; pvFull = true;
   try { await runEdit(false); }
-  catch(e){ console.warn(e); $('status').textContent = 'A prévia deu erro: ' + (e && e.message || e) + '. Toque de novo em ↺ Ver do começo.'; pxFailed++; return; }
+  catch(e){ console.warn(e); $('status').textContent = 'A prévia deu erro: ' + (e && e.message || e) + '. Toque de novo em ↺ Ver do começo.'; pxFail(); return; }
   finally { pvFull = false; }
   if(!interrupted) showStill(cursor);
 };
