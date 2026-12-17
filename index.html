@@ -96,7 +96,7 @@
 </style>
 </head>
 <body>
-<header>Edição <span>Preguiçosa</span><small id="ver">V14</small></header>
+<header>Edição <span>Preguiçosa</span><small id="ver">V15</small></header>
 <main>
   <section class="card" id="startCard">
     <label id="pick">
@@ -312,6 +312,7 @@ async function loadFile(f){
   const fail = msg => { busyMark(null); clearInterval(workTimer); $('workCard').classList.add('hidden'); $('startCard').classList.remove('hidden'); st.textContent = msg; };
   if(fileURL) URL.revokeObjectURL(fileURL);
   if(proxyURL){ URL.revokeObjectURL(proxyURL); proxyURL = null; }
+  pxChunks = null; pxCfg = null;
   fileURL = URL.createObjectURL(f);
   useV(0); vids.forEach(v => { v.muted = true; v.src = fileURL; });
   try {
@@ -355,7 +356,7 @@ async function loadFile(f){
   clearInterval(workTimer);
   // vídeo pesado: faz a cópia leve para a prévia não travar (o som da prévia vem do áudio guardado)
   let pxInfo = '';
-  if(audioBuf && Math.max(video.videoWidth, video.videoHeight) > PREVIEW_MAX + 100){
+  if(audioBuf && window.VideoEncoder && window.VideoDecoder){
     const tp = performance.now();
     try {
       work(0.9, 'Deixando a prévia leve…');
@@ -782,13 +783,15 @@ function seekTo(t){
 async function showStill(t){
   if(running) return;
   cursor = t;
-  await seekTo(t);
+  let fr = null;
+  if(pxChunks){ try { fr = await stillFrame(t); } catch(e){ fr = null; } if(running || cursor !== t){ if(fr) fr.close(); return; } }
+  if(!fr) await seekTo(t);
   const k = segAt(t);
   // if a title starts here, show it mid-animation
   let outT = srcToOut(t);
   const tt = titles.find(x => Math.abs(x.src - t) < 0.06 && x.text.trim());
   if(tt) outT += 0.6;
-  draw(t, outT, k);
+  frameSrc = fr; draw(t, outT, k); frameSrc = null; if(fr) fr.close();
   drawTimeline();
   updCutBtn();
 }
@@ -1308,7 +1311,7 @@ async function openTrack(file){
 }
 // O iPhone às vezes não entrega a "receita" do vídeo (avcC) junto com os quadros, e o MP4 falha.
 // Então o encoder grava no formato "Annex B" (com SPS/PPS dentro dos quadros) e o app monta a receita sozinho.
-function avcSink(mux, W, H, codec){
+function avcSink(mux, W, H, tap){
   let desc = null;
   const nals = d => {   // separa as unidades NAL (00 00 01 / 00 00 00 01)
     const out = []; let i = 0, st = -1;
@@ -1334,6 +1337,7 @@ function avcSink(mux, W, H, codec){
     for(const n of body){ out[o] = n.length >>> 24; out[o+1] = (n.length >> 16) & 255; out[o+2] = (n.length >> 8) & 255; out[o+3] = n.length & 255; out.set(n, o + 4); o += 4 + n.length; }
     if(!desc) return;   // ainda sem receita: o primeiro quadro é sempre chave e traz SPS/PPS
     const hx = x => x.toString(16).padStart(2, '0');
+    if(tap) tap(out, chunk.type, chunk.timestamp, desc, 'avc1.' + hx(desc[1]) + hx(desc[2]) + hx(desc[3]));
     mux.addVideoChunkRaw(out, chunk.type, chunk.timestamp, chunk.duration || Math.round(1e6/30),
       {decoderConfig: {codec: 'avc1.' + hx(desc[1]) + hx(desc[2]) + hx(desc[3]), codedWidth: W, codedHeight: H, description: desc}});
   };
@@ -1485,6 +1489,58 @@ function status(t){ $('status').textContent = t; }
 // (no máximo 1280 px), com quadro-chave a cada 10 quadros para pular de trecho na hora.
 // A prévia usa a cópia; a exportação continua usando o vídeo ORIGINAL em qualidade cheia.
 let proxyURL = null;
+// ===== Prévia quadro a quadro =====
+// O player de vídeo do iPhone atrasa e engasga ao pular de trecho. A prévia agora monta a imagem
+// a partir da cópia leve guardada na memória (quadro-chave a cada 10 quadros): o som manda e
+// cada quadro é escolhido pelo tempo exato do som. Dois decodificadores: um toca, o outro já
+// prepara o começo do próximo trecho.
+let pxChunks = null, pxCfg = null;
+function pieceDec(){
+  let dec = null, queue = [], cur = null, next = 0, endT = 0, idx = -1, minTs = 0;
+  // quadros de antes do começo do trecho (desde o quadro-chave) não ficam na fila: só o último deles
+  const mk = () => { dec = new VideoDecoder({output: f => { if(f.timestamp < minTs){ if(cur && cur.timestamp <= f.timestamp){ cur.close(); cur = f; } else if(!cur) cur = f; else f.close(); } else queue.push(f); }, error: e => console.warn(e)}); dec.configure(pxCfg); };
+  const self = {
+    get idx(){ return idx; },
+    start(i, p){
+      if(!dec || dec.state === 'closed') mk(); else { dec.reset(); dec.configure(pxCfg); }
+      queue.forEach(f => f.close()); queue = []; if(cur){ cur.close(); cur = null; }
+      idx = i; endT = (p.e + 0.3)*1e6;
+      const s = p.s*1e6 + 1000; let k = 0; minTs = s - 34000;
+      for(let j = 0; j < pxChunks.length; j++){ if(pxChunks[j].ts > s) break; if(pxChunks[j].key) k = j; }
+      next = k; self.pump(s);
+    },
+    // decodifica um pouco à frente (até 0,4 s), sem acumular quadros na memória
+    pump(want){
+      while(dec.decodeQueueSize < 4 && queue.length < 6 && next < pxChunks.length && pxChunks[next].ts <= endT && pxChunks[next].ts <= want + 400000){
+        const c = pxChunks[next++];
+        dec.decode(new EncodedVideoChunk({type: c.key ? 'key' : 'delta', timestamp: c.ts, data: c.data}));
+      }
+    },
+    frameAt(t){
+      const want = t*1e6 + 1000;
+      queue.sort((a, b) => a.timestamp - b.timestamp);
+      while(queue.length && queue[0].timestamp <= want){ if(cur) cur.close(); cur = queue.shift(); }
+      self.pump(want);
+      // quadro ainda velho e o decodificador trabalhando: espera (fica a imagem anterior na tela)
+      if(cur && cur.timestamp < want - 60000 && (dec.decodeQueueSize > 0 || (next < pxChunks.length && pxChunks[next].ts <= want))) return null;
+      return cur;
+    },
+    close(){ queue.forEach(f => f.close()); queue = []; if(cur){ cur.close(); cur = null; } try { dec && dec.close(); } catch(e){} idx = -1; }
+  };
+  return self;
+}
+// uma imagem parada (ao abrir o vídeo, tocar na linha do tempo etc.)
+let stillDec = null, stillBusy = null;
+async function stillFrame(t){
+  const want = t*1e6 + 1000; let k = 0, end = 0;
+  for(let j = 0; j < pxChunks.length; j++){ if(pxChunks[j].ts > want){ break; } if(pxChunks[j].key) k = j; end = j; }
+  let best = null;
+  const dec = new VideoDecoder({output: f => { if(f.timestamp <= want && (!best || f.timestamp >= best.timestamp)){ if(best) best.close(); best = f; } else f.close(); }, error: e => console.warn(e)});
+  dec.configure(pxCfg);
+  for(let j = k; j <= end; j++){ const c = pxChunks[j]; dec.decode(new EncodedVideoChunk({type: c.key ? 'key' : 'delta', timestamp: c.ts, data: c.data})); }
+  await dec.flush(); dec.close();
+  return best;
+}
 async function makeProxy(onProg){
   if(!window.VideoDecoder || !window.VideoEncoder || !window.VideoFrame) throw new NoFast('sem WebCodecs');
   const T = await openTrack(srcFile);
@@ -1497,7 +1553,9 @@ async function makeProxy(onProg){
   const target = new Mp4Muxer.ArrayBufferTarget();
   const mux = new Mp4Muxer.Muxer({target, fastStart: 'in-memory', firstTimestampBehavior: 'strict', video: {codec: 'avc', width: W, height: H, frameRate: 30}});
   let fail = null, nOut = 0, lastTs = -1e9, first = true;
-  const enc = new VideoEncoder({output: avcSink(mux, W, H), error: e => fail = e});
+  const store = [];
+  let cfgOut = null;
+  const enc = new VideoEncoder({output: avcSink(mux, W, H, (d, type, ts, desc, codec) => { store.push({key: type === 'key', ts, data: d}); if(!cfgOut) cfgOut = {codec, codedWidth: W, codedHeight: H, description: desc}; }), error: e => fail = e});
   enc.configure(cfg);
   const dec = new VideoDecoder({output: f => {
     try {
@@ -1529,6 +1587,7 @@ async function makeProxy(onProg){
   try { dec.close(); enc.close(); } catch(e){}
   mux.finalize();
   if(!nOut) throw new Error('cópia vazia');
+  pxChunks = store; pxCfg = cfgOut;
   return URL.createObjectURL(new Blob([target.buffer], {type: 'video/mp4'}));
 }
 // troca o vídeo que os dois players usam (cópia leve ou original)
@@ -1566,11 +1625,15 @@ async function playPieces(pieces, record){
   let rec = null, chunks = [], mime = '';
   const nodes = [];
   const total = pieces.reduce((q, p) => q + p.e - p.s, 0);
+  const fps = !record && pxChunks && audioBuf ? [pieceDec(), pieceDec()] : null;   // prévia quadro a quadro
   try {
     vids.forEach(v => { v.muted = true; v.playbackRate = 1; });
-    await seekTo(pieces[0].s);
-    draw(video.currentTime, pieces[0].o0, pieces[0].k);
-    if(pieces[1]) primeV(vids[1 - curV], pieces[1].s);
+    if(fps){ fps[0].start(0, pieces[0]); if(pieces[1]) fps[1].start(1, pieces[1]); }
+    else {
+      await seekTo(pieces[0].s);
+      draw(video.currentTime, pieces[0].o0, pieces[0].k);
+      if(pieces[1]) primeV(vids[1 - curV], pieces[1].s);
+    }
     await new Promise(r => setTimeout(r, 60));
     if(actx.state !== 'running'){ try { await withTimeout(actx.resume(), 1500, 'som'); } catch(e){} }
     const useAc = actx.state === 'running';
@@ -1597,7 +1660,7 @@ async function playPieces(pieces, record){
     }
     await new Promise(r => setTimeout(r, Math.max(0, (t0 - now())*1000)));
     if(rec) rec.start(1000);
-    try { await video.play(); } catch(e){}
+    if(!fps){ try { await video.play(); } catch(e){} }
     await new Promise(res => {
       let i = 0, done = false, lastDraw = 0, lastTl = 0, lastSeek = 0, iv;
       const minGap = record ? 1000/32 : 0;
@@ -1605,6 +1668,19 @@ async function playPieces(pieces, record){
         if(done) return;
         const c = now();
         if(stopFlag || c >= at){ done = true; clearInterval(iv); res(); return; }
+        if(fps){
+          while(i < pieces.length - 1 && c >= pieces[i].a0 + pieces[i].d){
+            i++;
+            if(fps[i % 2].idx !== i) fps[i % 2].start(i, pieces[i]);
+            if(pieces[i+1]) fps[(i + 1) % 2].start(i + 1, pieces[i+1]);   // já prepara o próximo
+          }
+          const p = pieces[i], want = p.s + clamp(c - p.a0, 0, p.d), f = fps[i % 2].frameAt(want);
+          if(window.__eiDvs && f) window.__eiDvs.push(+(f.timestamp/1e6 - want).toFixed(3));   // diagnóstico
+          if(f){ frameSrc = f; draw(want, p.o0 < 0 ? -1 : p.o0 + (want - p.s), p.k); frameSrc = null; }
+          const nowMs = performance.now();
+          if(nowMs - lastTl > 160){ lastTl = nowMs; drawTimeline(want); keepVisible(want); setProg((c - t0)/total); }
+          return;
+        }
         // passou para o próximo pedaço: troca de player (o outro já está no lugar)
         while(i < pieces.length - 1 && c >= pieces[i].a0 + pieces[i].d){
           i++;
@@ -1643,6 +1719,7 @@ async function playPieces(pieces, record){
       await stopped;
     }
   } finally {
+    if(fps) fps.forEach(d => d.close());
     nodes.forEach(n => { try { n.stop(); } catch(e){} });
     vids.forEach(v => { v.pause(); v.playbackRate = 1; v.muted = true; });
     speaker.gain.value = 1; running = false; busyMark(null);
