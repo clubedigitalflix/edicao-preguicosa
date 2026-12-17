@@ -49,6 +49,7 @@
   .tbox{flex-basis:100%;margin-top:8px;padding:8px;border:1px solid var(--line);border-radius:10px;background:#12151b}
   .tbox .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:13px;color:var(--mut)}
   .tbox .top button{padding:5px 9px;font-size:13px}
+  #capInline{background:rgba(0,0,0,.78);color:#fff;border:2px solid #ffd400;border-radius:10px;padding:6px 10px;text-align:center;font-weight:900;text-transform:none!important;font-family:system-ui,sans-serif}
   #capText{width:100%;font:16px/1.5 system-ui,sans-serif;background:#0f1115;color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:10px;resize:vertical}
   #capText:focus{outline:none;border-color:#ff4d5e;box-shadow:0 0 0 2px rgba(255,77,94,.35)}
   #capProg{height:6px;background:#2a2f3a;border-radius:4px;overflow:hidden;margin:8px 0;display:none}
@@ -97,7 +98,7 @@
 </style>
 </head>
 <body>
-<header>Edição <span>Preguiçosa</span><small id="ver">V16</small></header>
+<header>Edição <span>Preguiçosa</span><small id="ver">V17</small></header>
 <main>
   <section class="card" id="startCard">
     <label id="pick">
@@ -133,14 +134,8 @@
       <div id="stage"><canvas id="cv"></canvas></div>
       <div id="stats"></div>
       <div id="tlWrap" style="margin-top:8px"><canvas id="tl"></canvas></div>
+      <div class="tlzoom"><span>🔍</span><input type="range" id="tlZoom" min="1" max="12" step="0.5" value="1" aria-label="Tamanho da linha do tempo"><b id="tlZoomLbl">1x</b></div>
       <div class="row" style="margin-top:8px"><button id="selBtn" style="flex:1">▶ Ouvir trecho selecionado</button></div>
-      <div class="hint" id="selInfo"></div>
-    </section>
-
-    <section class="card">
-      <h2>Linha do tempo</h2>
-      <div class="tlzoom" style="margin-top:0"><span>🔍 Tamanho</span><input type="range" id="tlZoom" min="1" max="12" step="0.5" value="1"><b id="tlZoomLbl">1x</b></div>
-      <div class="hint">Só aparecem as partes que ficam no vídeo; o que está preto será cortado. Toque num ponto da linha para selecionar o trecho, ouça com “Ouvir trecho selecionado” e decida se corta ou mantém.</div>
       <div class="row" style="margin-top:8px"><button id="cutHere" style="flex:1">✂ Cortar este trecho</button><button id="undoCut" disabled>Desfazer</button></div>
       <div class="row" style="margin-top:8px"><button id="addHere" style="flex:1">+ Título neste ponto</button></div>
     </section>
@@ -177,8 +172,9 @@
         <div class="hint" id="capStatus"></div>
         <div id="capProg"><i></i></div>
         <div id="capEdit" class="hidden">
-          <label class="f">Texto da legenda</label>
-          <textarea id="capText" rows="9" spellcheck="true" placeholder="A legenda aparece aqui."></textarea>
+          <div class="hint" style="color:var(--txt);margin-top:10px">✏️ Dica: toque na legenda em cima do vídeo para corrigir ali mesmo.</div>
+          <label class="f">Texto completo da legenda</label>
+          <textarea id="capText" rows="4" spellcheck="true" placeholder="A legenda aparece aqui."></textarea>
           <div class="hint">Corrija aqui como um texto normal: a legenda do vídeo muda junto. Toque numa frase para ver ela na prévia. Dê Enter para começar uma nova legenda naquele ponto.</div>
           <label class="f">Tamanho</label>
           <div class="seg" id="capSizeSeg"><button data-v="pequeno">Pequeno</button><button data-v="medio">Médio</button><button data-v="grande">Grande</button></div>
@@ -874,7 +870,7 @@ async function stopPlayback(){
 $('addHere').onclick = () => addTitle(snapSrc(cursor));
 // tocou em outro ajuste com o vídeo tocando: para o play sozinho e já aplica o que você tocou
 // (os botões Ouvir, a linha do tempo, cortar/desfazer e os títulos têm o próprio jeito de lidar com isso)
-const KEEP_PLAYING = '[data-a=play], #playBtn, #expBtn, #selBtn, #cutHere, #undoCut, #addHere, [data-a=add], .tbox, #tl, #capText';
+const KEEP_PLAYING = '[data-a=play], #playBtn, #expBtn, #selBtn, #cutHere, #undoCut, #addHere, [data-a=add], .tbox, #tl, #capText, #capInline';
 document.addEventListener('click', async e => {
   if(!running || exporting) return;
   const el = e.target.closest('button, input, label'); if(!el || el.closest(KEEP_PLAYING)) return;
@@ -900,7 +896,6 @@ function updCutBtn(){
   const r = regionAt(cursor);
   $('cutHere').textContent = r.kept ? '✂ Cortar este trecho' : '↺ Manter este trecho';
   $('undoCut').disabled = exporting || !manual.length;
-  $('selInfo').textContent = `Selecionado: parte ${r.kept ? 'que fica no vídeo' : 'que será cortada'}, de ${fmt(r.s)} a ${fmt(r.e)} do vídeo original (${(r.e - r.s).toFixed(1)}s).`;
 }
 $('cutHere').onclick = async () => {
   if(exporting) return;
@@ -1112,7 +1107,9 @@ function capRefresh(){
   const ta = $('capText'), txt = capTextOf(capVisible());
   if(document.activeElement !== ta && txt !== capShowText){ ta.value = txt; capShowText = txt; }
 }
+let capHit = null;   // onde a legenda está na tela agora (para tocar nela e corrigir)
 function drawCaption(outT){
+  capHit = null;
   if(S.cap !== 'sim' || !capGroups.length) return;
   const g = capGroups.find(x => outT >= x.o0 && outT < x.o1); if(!g) return;
   const W = cv.width, H = cv.height;
@@ -1122,6 +1119,7 @@ function drawCaption(outT){
   const sp = ctx.measureText(' ').width, maxW = W*0.86, lines = [[]]; let lw = 0;
   g.ws.forEach(x => { const w = ctx.measureText(x.w).width; if(lw && lw + sp + w > maxW){ lines.push([]); lw = 0; } lines[lines.length-1].push({x, w}); lw += (lw ? sp : 0) + w; });
   const lh = fs*1.2, cy = H*(S.cappos === 'meio' ? 0.62 : 0.8), y0 = cy - (lines.length-1)*lh/2;
+  capHit = {g, y0: (y0 - lh*0.8)/H, y1: (y0 + (lines.length-1)*lh + lh*0.8)/H, cy: cy/H, fs: fs/H};
   lines.forEach((ln, li) => {
     const tw = ln.reduce((a, q) => a + q.w, 0) + sp*(ln.length-1); let x = W/2 - tw/2; const y = y0 + li*lh;
     ln.forEach(q => {
@@ -1147,6 +1145,41 @@ $('capText').addEventListener('click', () => {
   const vis = capVisible(), w = vis[Math.min(vis.length-1, Math.max(0, before - (/\s$/.test(ta.value.slice(0, pos)) || pos === 0 ? 0 : 1)))];
   if(w) showStill(w.s + 0.02);
 });
+
+// tocar na legenda em cima do vídeo: abre uma caixinha ali mesmo para corrigir aquela frase
+async function capEditOnVideo(e){
+  if(exporting || !capHit) return false;
+  const r = cv.getBoundingClientRect(), fy = (e.clientY - r.top)/r.height;
+  if(fy < capHit.y0 || fy > capHit.y1) return false;
+  const g = capHit.g;
+  if(running) await stopPlayback();
+  const gi = capGroups.indexOf(g); if(gi < 0) return true;
+  let start = 0; for(let i = 0; i < gi; i++) start += capGroups[i].ws.length;
+  const n = g.ws.length, old = $('capInline'); if(old) old.remove();
+  const box = document.createElement('input'); box.type = 'text'; box.id = 'capInline';
+  box.value = g.ws.map(x => x.w).join(' ');
+  const st = $('stage').getBoundingClientRect();
+  // a caixa usa a largura toda do quadro preto (o vídeo em pé é estreito); 16px evita o zoom automático do iPhone
+  Object.assign(box.style, {position: 'absolute', zIndex: 5, left: '8px', width: 'calc(100% - 16px)', boxSizing: 'border-box',
+    top: (r.top - st.top + r.height*capHit.cy) + 'px', transform: 'translateY(-50%)', fontSize: '16px'});
+  $('stage').appendChild(box);
+  let done = false;
+  const commit = ok => {
+    if(done) return; done = true; box.remove(); document.body.classList.remove('typing');
+    if(!ok) return;
+    const vis = capVisible().map(x => ({w: x.w, br: x.br})), lastBr = vis[start + n - 1] && vis[start + n - 1].br;
+    const nw = box.value.split(/\s+/).filter(Boolean).map((w, i, a) => ({w, br: i === a.length - 1 && lastBr}));
+    vis.splice(start, n, ...nw);
+    const txt = capTextOf(vis);
+    capApplyText(txt); $('capText').value = txt; capShowText = txt;
+    showStill(cursor);
+  };
+  box.addEventListener('keydown', ev => { if(ev.key === 'Enter'){ ev.preventDefault(); box.blur(); } if(ev.key === 'Escape'){ commit(false); } });
+  box.addEventListener('blur', () => commit(true));
+  box.focus(); box.select();
+  return true;
+}
+cv.addEventListener('click', e => { capEditOnVideo(e); });
 
 // ---------- settings bindings ----------
 const refresh = () => { compute(); showStill(snapSrc(cursor)); };
