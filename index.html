@@ -95,7 +95,7 @@
 </style>
 </head>
 <body>
-<header>Edição <span>Preguiçosa</span><small id="ver">V11</small></header>
+<header>Edição <span>Preguiçosa</span><small id="ver">V12</small></header>
 <main>
   <section class="card" id="startCard">
     <label id="pick">
@@ -331,14 +331,19 @@ async function loadFile(f){
   // 1º jeito: ler o áudio do arquivo de uma vez (rápido). Alguns celulares recusam; aí tenta de outro jeito.
   const t0 = performance.now(), limit = Math.round(12000 + duration*400);   // ex.: vídeo de 1 min → até 36 s por tentativa
   const tick = setInterval(() => { if(workP < 0.4) $('workMsg').textContent = `Lendo o áudio do vídeo… (${Math.round((performance.now() - t0)/1000)} s)`; }, 1000);
-  for(const mode of ['live', 'offline']){
+  // 1º: a faixa de áudio direto do arquivo, com o tempo exato (mais preciso e rápido)
+  if(window.AudioDecoder){
+    try { a = await analyzeAudio(await withTimeout(decodeFileAudio(f, q => work(0.1 + 0.3*q, 'Lendo o áudio do vídeo…')), limit, 'ler o áudio do arquivo'), prog, 'arquivo'); how = 'arquivo'; }
+    catch(err){ console.warn(err); errs.push('arquivo: ' + (err && (err.message || err.name) || err)); }
+  }
+  if(!a) for(const mode of ['live', 'offline']){
     try { a = await analyzeAudio(await withTimeout(f.arrayBuffer(), limit, 'abrir o arquivo'), prog, mode, limit); how = mode; break; }
     catch(err){ console.warn(err); errs.push(mode + ': ' + (err && (err.name + ' ' + (err.message || '')) || err)); if(/travou/.test(err && err.message)) break; }   // travou uma vez: vai direto para o plano B
   }
   clearInterval(tick);
   // último jeito: "ouvir" o vídeo tocando (sem som), leva o tempo do vídeo
   if(!a){
-    try { a = await analyzeAudio(await captureAudio(), prog, 'pcm'); how = 'captura'; }
+    try { a = await analyzeAudio(await captureAudio(), prog, 'pcm'); how = 'captura' + (capShift ? ` (${capShift} realinhamentos)` : ''); }
     catch(err){ console.warn(err); errs.push('captura: ' + (err && (err.name + ' ' + (err.message || '')) || err)); }
   }
   const audioOk = !!a;
@@ -379,7 +384,7 @@ async function loadFile(f){
 
 // lê o áudio "ouvindo" o vídeo tocar em silêncio (para celulares que não leem o arquivo direto).
 // Cada pedacinho de som é guardado no tempo exato do vídeo em que ele tocou.
-let elemSrc = null;
+let elemSrc = null, capShift = 0;
 async function captureAudio(){
   work(0.1, 'Preparando para ouvir o vídeo…');
   ensureAudio(); useV(0);
@@ -390,10 +395,16 @@ async function captureAudio(){
   zero.gain.value = 0;
   // os pedaços entram em sequência; só o começo é alinhado pelo tempo do vídeo
   let got = 0, at = -1;
+  let realign = 0;
   sp.onaudioprocess = e => {
     const v = vids[0]; if(v.paused || v.seeking) return;
     const a = e.inputBuffer.getChannelData(0), b = e.inputBuffer.numberOfChannels > 1 ? e.inputBuffer.getChannelData(1) : a;
     if(at < 0) at = Math.max(0, Math.round((v.currentTime - a.length/sr)*sr));
+    if(at + a.length > N) return;
+    // onde o relógio do vídeo diz que este pedaço é;
+    // se o pedaço em sequência se afastar mais de 0,06 s disso, realinha (o iPhone manda silêncio no começo e oscila)
+    const exp = Math.round((v.currentTime - a.length/sr)*sr);
+    if(Math.abs(exp - at) > sr*0.06){ at = Math.max(0, exp); realign++; }
     if(at + a.length > N) return;
     L.set(a, at); Rt.set(b, at); at += a.length; got += a.length;
   };
@@ -428,12 +439,13 @@ async function captureAudio(){
   }
   if(got < sr*0.5) throw new Error('sem áudio');
   const len = Math.min(N, Math.ceil(duration*sr));
+  capShift = realign;
   return {chans: [L.subarray(0, len), Rt.subarray(0, len)], sr};
 }
 async function analyzeAudio(buf, onProg, mode, limit){
   // 1) decode at 16 kHz mono
   let dctx, ab;
-  if(mode === 'pcm'){
+  if(mode === 'pcm' || mode === 'arquivo'){
     const n = buf.chans[0].length, tmp = new OfflineAudioContext(buf.chans.length, n, buf.sr);
     ab = tmp.createBuffer(buf.chans.length, n, buf.sr); buf.chans.forEach((c, i) => ab.getChannelData(i).set(c));
     dctx = {};
@@ -1182,7 +1194,11 @@ function loadLib(src){
   }));
 }
 class NoFast extends Error {}
-async function openTrack(file){
+// ===== Áudio lido direto do arquivo (WebCodecs) =====
+// Pega a faixa de áudio normal (AAC) do arquivo e decodifica com o tempo exato de cada pedaço.
+// É o jeito mais preciso e rápido; no iPhone evita o "ouvir o vídeo tocando", que atrasava o som.
+async function demux(file){
+  if(file.__mp4) return file.__mp4;
   await loadLib('lib/mp4box.min.js');
   const mf = MP4Box.createFile(); let info = null, err = null;
   mf.onReady = i => info = i; mf.onError = e => err = e;
@@ -1193,6 +1209,68 @@ async function openTrack(file){
     off = (typeof nx === 'number' && nx > off) ? nx : off + ab.byteLength;
     if(err) throw new NoFast('arquivo: ' + err);
   }
+  if(!info) throw new NoFast('arquivo sem índice');
+  return (file.__mp4 = {mf, info});
+}
+function aacConfig(sr, ch){   // "receita" do AAC-LC escrita à mão (o MOV do iPhone guarda num lugar que a biblioteca não lê)
+  const fi = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350].indexOf(sr);
+  if(fi < 0) return null;
+  const bits = (2 << 11) | (fi << 7) | (ch << 3);
+  return new Uint8Array([bits >> 8, bits & 255]);
+}
+async function decodeFileAudio(file, onProg){
+  if(!window.AudioDecoder) throw new NoFast('sem AudioDecoder');
+  const {mf, info} = await demux(file);
+  const at = info.audioTracks.find(t => /^mp4a/.test(t.codec));
+  if(!at) throw new NoFast('sem faixa AAC');
+  const trak = mf.getTrackById(at.id), S_ = trak.samples, entry = trak.mdia.minf.stbl.stsd.entries[0];
+  const sr = at.audio.sample_rate, ch = Math.min(2, at.audio.channel_count || 2);
+  let codec = at.codec === 'mp4a' ? 'mp4a.40.2' : at.codec, description = null;
+  const dcd = entry.esds && entry.esds.esd && entry.esds.esd.findDescriptor && entry.esds.esd.findDescriptor(4);
+  if(dcd && dcd.descs && dcd.descs[0] && dcd.descs[0].data) description = new Uint8Array(dcd.descs[0].data);
+  if(!description){ description = aacConfig(sr, at.audio.channel_count || 2); codec = 'mp4a.40.2'; }
+  const cfg = {codec, sampleRate: sr, numberOfChannels: at.audio.channel_count || 2, description};
+  const sup = await AudioDecoder.isConfigSupported(cfg).catch(() => ({supported: false}));
+  if(!sup.supported) throw new NoFast('não lê ' + codec);
+  const el = trak.edts && trak.edts.elst && trak.edts.elst.entries[0];
+  const shift = el && el.media_time > 0 ? el.media_time : 0, tsc = at.timescale;   // tira o "silêncio de partida" do AAC
+  const N = Math.ceil(duration*sr), L = new Float32Array(N), R = new Float32Array(N);
+  let fail = null, got = 0;
+  const dec = new AudioDecoder({output: ad => {
+    try {
+      if(Math.abs(ad.sampleRate - sr) > 1){ fail = new Error('taxa ' + ad.sampleRate); return; }
+      const n = ad.numberOfFrames, pos = Math.round(ad.timestamp/1e6*sr), nc = ad.numberOfChannels;
+      const tmp = new Float32Array(n);
+      for(let c = 0; c < Math.min(2, nc); c++){
+        if(/planar/.test(ad.format)) ad.copyTo(tmp, {planeIndex: c, format: 'f32-planar'});
+        else { const all = new Float32Array(n*nc); ad.copyTo(all, {planeIndex: 0, format: 'f32'}); for(let i = 0; i < n; i++) tmp[i] = all[i*nc + c]; }
+        const dst = c === 0 ? L : R;
+        for(let i = 0; i < n; i++){ const p = pos + i; if(p >= 0 && p < N) dst[p] = tmp[i]; }
+      }
+      if(nc === 1) for(let i = 0; i < n; i++){ const p = pos + i; if(p >= 0 && p < N) R[p] = L[p]; }
+      got += n;
+    } finally { ad.close(); }
+  }, error: e => fail = e});
+  dec.configure(cfg);
+  for(let i = 0; i < S_.length;){
+    if(fail) throw fail;
+    if(dec.decodeQueueSize > 40){ await new Promise(r => setTimeout(r, 2)); continue; }
+    const to = Math.min(S_.length, i + 64), a = S_[i].offset, b = S_[to - 1].offset + S_[to - 1].size;
+    const buf = b - a < 24<<20 ? new Uint8Array(await file.slice(a, b).arrayBuffer()) : null;
+    for(let j = i; j < to; j++){
+      const s = S_[j];
+      const data = buf ? buf.subarray(s.offset - a, s.offset - a + s.size) : new Uint8Array(await file.slice(s.offset, s.offset + s.size).arrayBuffer());
+      dec.decode(new EncodedAudioChunk({type: 'key', timestamp: Math.round((s.cts - shift)/tsc*1e6), duration: Math.round(s.duration/tsc*1e6), data}));
+    }
+    i = to; onProg && onProg(i/S_.length);
+  }
+  await dec.flush(); try { dec.close(); } catch(e){}
+  if(fail) throw fail;
+  if(got < sr*0.5) throw new Error('sem áudio');
+  return {chans: [L, R], sr};
+}
+async function openTrack(file){
+  const {mf, info} = await demux(file);
   const vt = info && info.videoTracks[0];
   if(!vt) throw new NoFast('sem faixa de vídeo');
   const m = vt.matrix ? Array.from(vt.matrix) : [65536, 0, 0, 0, 65536];
