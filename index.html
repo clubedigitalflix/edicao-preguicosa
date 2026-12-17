@@ -29,11 +29,12 @@
   #pick{display:block;text-align:center;padding:36px 16px;border:2px dashed var(--line);border-radius:14px;cursor:pointer}
   #pick b{display:block;font-size:17px;margin-bottom:6px}
   #stage{position:relative;background:#000;border-radius:12px;overflow:hidden;display:flex;justify-content:center}
-  #cv{display:block;max-width:100%;max-height:56vh;height:auto}
+  #cv{display:block;max-width:100%;max-height:40vh;height:auto}
+
   #stats{font-size:13px;color:var(--mut);margin-top:8px}
   #stats b{color:var(--txt)}
   #tlWrap{overflow-x:auto;border-radius:8px;background:#000;-webkit-overflow-scrolling:touch}
-  #tl{width:100%;height:72px;display:block;touch-action:pan-x;cursor:crosshair}
+  #tl{width:100%;height:56px;display:block;touch-action:pan-x;cursor:crosshair}
   .tlzoom{display:flex;align-items:center;gap:10px;margin-top:8px;font-size:13px;color:var(--mut)}
   .tlzoom input{flex:1}
   .hint{font-size:12px;color:var(--mut);margin-top:6px}
@@ -96,7 +97,7 @@
 </style>
 </head>
 <body>
-<header>Edição <span>Preguiçosa</span><small id="ver">V15</small></header>
+<header>Edição <span>Preguiçosa</span><small id="ver">V16</small></header>
 <main>
   <section class="card" id="startCard">
     <label id="pick">
@@ -123,22 +124,23 @@
       <div class="hint" style="margin-top:6px">Agora é só: <b>1.</b> assistir na prévia · <b>2.</b> ajustar se quiser (títulos, legenda, logo) · <b>3.</b> tocar em <b>Exportar vídeo</b>, lá embaixo.</div>
       <button class="pri" id="readyPlay" style="width:100%;margin-top:10px">▶ Assistir o vídeo editado</button>
     </section>
-    <section class="card">
-      <div id="stage"><canvas id="cv"></canvas></div>
-      <div id="stats"></div>
-      <div class="row" style="margin-top:10px">
-        <button id="playBtn" style="flex:1">▶ Ver prévia</button>
+    <!-- tudo numa tela só do celular: prévia em cima, vídeo menor, linha do tempo e ouvir trecho logo abaixo -->
+    <section class="card" id="viewCard">
+      <div class="row" style="margin-bottom:8px">
+        <button id="playBtn" class="pri" style="flex:1">▶ Ver prévia</button>
         <button id="newBtn">Trocar vídeo</button>
       </div>
+      <div id="stage"><canvas id="cv"></canvas></div>
+      <div id="stats"></div>
+      <div id="tlWrap" style="margin-top:8px"><canvas id="tl"></canvas></div>
+      <div class="row" style="margin-top:8px"><button id="selBtn" style="flex:1">▶ Ouvir trecho selecionado</button></div>
+      <div class="hint" id="selInfo"></div>
     </section>
 
     <section class="card">
       <h2>Linha do tempo</h2>
-      <div id="tlWrap"><canvas id="tl"></canvas></div>
-      <div class="tlzoom"><span>🔍 Tamanho</span><input type="range" id="tlZoom" min="1" max="12" step="0.5" value="1"><b id="tlZoomLbl">1x</b></div>
+      <div class="tlzoom" style="margin-top:0"><span>🔍 Tamanho</span><input type="range" id="tlZoom" min="1" max="12" step="0.5" value="1"><b id="tlZoomLbl">1x</b></div>
       <div class="hint">Só aparecem as partes que ficam no vídeo; o que está preto será cortado. Toque num ponto da linha para selecionar o trecho, ouça com “Ouvir trecho selecionado” e decida se corta ou mantém.</div>
-      <div class="row" style="margin-top:10px"><button id="selBtn" style="flex:1">▶ Ouvir trecho selecionado</button></div>
-      <div class="hint" id="selInfo"></div>
       <div class="row" style="margin-top:8px"><button id="cutHere" style="flex:1">✂ Cortar este trecho</button><button id="undoCut" disabled>Desfazer</button></div>
       <div class="row" style="margin-top:8px"><button id="addHere" style="flex:1">+ Título neste ponto</button></div>
     </section>
@@ -577,9 +579,10 @@ function compute(){
                .map(r => vo ? [Math.max(r.s, r.fv - 0.15), Math.min(r.e, r.lv + 0.2)] : [r.s, r.e]);
     // pad & merge gaps shorter than allowed pause
     // folga antes e depois da fala: o corte não fica "seco" no meio da frase
-    const [PRE, POST] = {suave:[0.12, 0.25], medio:[0.10, 0.18], forte:[0.08, 0.15]}[S.cut] || [0.10, 0.18], maxPause = +S.pause;
+    const [PRE, POST] = {suave:[0.30, 0.30], medio:[0.24, 0.24], forte:[0.18, 0.20]}[S.cut] || [0.24, 0.24], maxPause = +S.pause;
     for(const r of regs){
-      const s = clamp(r[0]-PRE, 0, duration), e = clamp(r[1]+POST, 0, duration);
+      // a primeira fala ganha folga extra: é onde o corte seco mais aparece (o vídeo começa "comendo" a palavra)
+      const s = clamp(r[0] - PRE - (segs.length ? 0 : 0.15), 0, duration), e = clamp(r[1]+POST, 0, duration);
       const last = segs[segs.length-1];
       if(last && s - last.e <= maxPause) last.e = Math.max(last.e, e);
       else segs.push({s, e});
@@ -1787,7 +1790,7 @@ async function playRaw(btn, from, to, kept){
   if(!interrupted) showStill(from);
 }
 $('selBtn').onclick = () => { const r = regionAt(cursor); playRaw($('selBtn'), r.s, r.e, r.kept); };
-$('readyPlay').onclick = () => { if(exporting) return; window.scrollTo({top: 0, behavior: 'smooth'}); if(!running) $('playBtn').click(); };
+$('readyPlay').onclick = () => { if(exporting) return; $('viewCard').scrollIntoView({block: 'start', behavior: 'smooth'}); if(!running) $('playBtn').click(); };
 { let was = null; try { was = sessionStorage.getItem('ei-busy'); sessionStorage.removeItem('ei-busy'); } catch(e){}
   if(was) $('loadStatus').textContent = 'O celular fechou o app ' + (was === 'load' ? 'enquanto abria o vídeo' : was === 'export' ? 'durante a exportação' : 'durante a prévia') +
     ', provavelmente por falta de memória. Feche outros apps e tente de novo. Se continuar, grave em 1080p em vez de 4K (no iPhone: Ajustes › Câmera › Gravar Vídeo).'; }
