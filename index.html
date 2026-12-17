@@ -98,7 +98,7 @@
 </style>
 </head>
 <body>
-<header>Edição <span>Preguiçosa</span><small id="ver">V17</small></header>
+<header>Edição <span>Preguiçosa</span><small id="ver">V18</small></header>
 <main>
   <section class="card" id="startCard">
     <label id="pick">
@@ -1532,11 +1532,12 @@ let proxyURL = null;
 // prepara o começo do próximo trecho.
 let pxChunks = null, pxCfg = null;
 function pieceDec(){
-  let dec = null, queue = [], cur = null, next = 0, endT = 0, idx = -1, minTs = 0;
+  let dec = null, queue = [], cur = null, next = 0, endT = 0, idx = -1, minTs = 0, skips = 0;
   // quadros de antes do começo do trecho (desde o quadro-chave) não ficam na fila: só o último deles
   const mk = () => { dec = new VideoDecoder({output: f => { if(f.timestamp < minTs){ if(cur && cur.timestamp <= f.timestamp){ cur.close(); cur = f; } else if(!cur) cur = f; else f.close(); } else queue.push(f); }, error: e => console.warn(e)}); dec.configure(pxCfg); };
   const self = {
     get idx(){ return idx; },
+    get skips(){ return skips; },
     start(i, p){
       if(!dec || dec.state === 'closed') mk(); else { dec.reset(); dec.configure(pxCfg); }
       queue.forEach(f => f.close()); queue = []; if(cur){ cur.close(); cur = null; }
@@ -1556,6 +1557,14 @@ function pieceDec(){
       const want = t*1e6 + 1000;
       queue.sort((a, b) => a.timestamp - b.timestamp);
       while(queue.length && queue[0].timestamp <= want){ if(cur) cur.close(); cur = queue.shift(); }
+      // ficou para trás (aparelho ocupado, ex.: a IA da legenda trabalhando): pula para o quadro-chave
+      // mais perto em vez de atrasar a imagem em relação ao som
+      const have = cur ? cur.timestamp : -1e12;
+      if(want - have > 250000 && !queue.some(f => f.timestamp > have)){
+        let k = -1;
+        for(let j = next; j < pxChunks.length && pxChunks[j].ts <= want; j++) if(pxChunks[j].key) k = j;
+        if(k >= 0){ dec.reset(); dec.configure(pxCfg); queue.forEach(f => f.close()); queue = []; next = k; minTs = want - 34000; skips++; }
+      }
       self.pump(want);
       // quadro ainda velho e o decodificador trabalhando: espera (fica a imagem anterior na tela)
       if(cur && cur.timestamp < want - 60000 && (dec.decodeQueueSize > 0 || (next < pxChunks.length && pxChunks[next].ts <= want))) return null;
@@ -1664,7 +1673,13 @@ async function playPieces(pieces, record){
   const fps = !record && pxChunks && audioBuf ? [pieceDec(), pieceDec()] : null;   // prévia quadro a quadro
   try {
     vids.forEach(v => { v.muted = true; v.playbackRate = 1; });
-    if(fps){ fps[0].start(0, pieces[0]); if(pieces[1]) fps[1].start(1, pieces[1]); }
+    if(fps){
+      fps[0].start(0, pieces[0]); if(pieces[1]) fps[1].start(1, pieces[1]);
+      // só solta o som quando a primeira imagem já está pronta (na 1ª prévia o iPhone demora para "acordar")
+      const tw = performance.now(); let f0 = null;
+      while(performance.now() - tw < 2500 && !(f0 = fps[0].frameAt(pieces[0].s))) await new Promise(r => setTimeout(r, 15));
+      if(f0){ frameSrc = f0; draw(pieces[0].s, pieces[0].o0, pieces[0].k); frameSrc = null; }
+    }
     else {
       await seekTo(pieces[0].s);
       draw(video.currentTime, pieces[0].o0, pieces[0].k);
@@ -1677,6 +1692,8 @@ async function playPieces(pieces, record){
     const pc0 = performance.now()/1000, ac0 = actx.currentTime;
     const now = () => useAc ? actx.currentTime : ac0 + (performance.now()/1000 - pc0);
     const t0 = now() + 0.15;
+    const lat = useAc ? Math.min(0.5, (actx.outputLatency || 0) + (actx.baseLatency || 0)) : 0;
+    window.__eiLat = lat;
     let at = t0;
     pieces.forEach(p => { p.a0 = at; p.d = p.e - p.s; at += p.d; });
     if(audioBuf && useAc){
@@ -1698,7 +1715,7 @@ async function playPieces(pieces, record){
     if(rec) rec.start(1000);
     if(!fps){ try { await video.play(); } catch(e){} }
     await new Promise(res => {
-      let i = 0, done = false, lastDraw = 0, lastTl = 0, lastSeek = 0, iv;
+      let i = 0, done = false, lastDraw = 0, lastTl = 0, lastSeek = 0, iv, shownTs = null;
       const minGap = record ? 1000/32 : 0;
       const step = () => {
         if(done) return;
@@ -1710,8 +1727,11 @@ async function playPieces(pieces, record){
             if(fps[i % 2].idx !== i) fps[i % 2].start(i, pieces[i]);
             if(pieces[i+1]) fps[(i + 1) % 2].start(i + 1, pieces[i+1]);   // já prepara o próximo
           }
-          const p = pieces[i], want = p.s + clamp(c - p.a0, 0, p.d), f = fps[i % 2].frameAt(want);
-          if(window.__eiDvs && f) window.__eiDvs.push(+(f.timestamp/1e6 - want).toFixed(3));   // diagnóstico
+          // a imagem segue o que está SAINDO no alto-falante (fone bluetooth/AirPods atrasam o som)
+          const ch = c - lat; let ip = i; while(ip > 0 && ch < pieces[ip].a0) ip--;
+          const p = pieces[ip], want = p.s + clamp(ch - p.a0, 0, p.d), f = fps[ip % 2].idx === ip ? fps[ip % 2].frameAt(want) : null;
+          if(f) shownTs = f.timestamp/1e6;
+          if(window.__eiDvs && shownTs !== null) window.__eiDvs.push(+(shownTs - want).toFixed(3));   // diagnóstico: imagem na tela − som
           if(f){ frameSrc = f; draw(want, p.o0 < 0 ? -1 : p.o0 + (want - p.s), p.k); frameSrc = null; }
           const nowMs = performance.now();
           if(nowMs - lastTl > 160){ lastTl = nowMs; drawTimeline(want); keepVisible(want); setProg((c - t0)/total); }
@@ -1755,7 +1775,7 @@ async function playPieces(pieces, record){
       await stopped;
     }
   } finally {
-    if(fps) fps.forEach(d => d.close());
+    if(fps){ window.__eiSkips = fps[0].skips + fps[1].skips; fps.forEach(d => d.close()); }
     nodes.forEach(n => { try { n.stop(); } catch(e){} });
     vids.forEach(v => { v.pause(); v.playbackRate = 1; v.muted = true; });
     speaker.gain.value = 1; running = false; busyMark(null);
