@@ -79,6 +79,7 @@
   .capRow input:focus{outline:none;border-color:#ffd400;box-shadow:0 0 0 2px rgba(255,212,0,.35)}
   #capText{width:100%;font:16px/1.5 system-ui,sans-serif;background:#0f1115;color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:10px;resize:vertical}
   #capText:focus{outline:none;border-color:#ff4d5e;box-shadow:0 0 0 2px rgba(255,77,94,.35)}
+  #capAsk{padding:12px;margin:10px 0 4px;border:1px solid var(--acc);border-radius:12px;background:#1f1d12}
   #capStatus.capBusy{font-size:15px;font-weight:700;color:var(--acc);margin:8px 0 2px}
   #capProg{height:6px;background:#2a2f3a;border-radius:4px;overflow:hidden;margin:8px 0;display:none}
   #capProg i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
@@ -132,7 +133,7 @@
 </style>
 </head>
 <body>
-<header>Edição <span>Preguiçosa</span><small id="ver">V35</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
+<header>Edição <span>Preguiçosa</span><small id="ver">V36</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
 <main>
   <section class="card" id="startCard">
     <label id="pick">
@@ -235,6 +236,11 @@
       <h2>💬 Legenda</h2>
       <div class="seg" id="capSeg"><button data-v="nao">Sem legenda</button><button data-v="sim">Com legenda</button></div>
       <div id="capBody" class="hidden">
+        <div id="capAsk" class="hidden">
+          <b>📦 Pacote de legendas: 250 MB</b>
+          <div class="hint" style="margin:6px 0 10px">Para fazer a legenda, o app precisa baixar a IA de legendas uma única vez. Por causa do tamanho, pode demorar um pouco para baixar (use o Wi-Fi). Depois ela fica guardada no seu celular e não baixa de novo. Deseja baixar mesmo assim?</div>
+          <div class="row"><button id="capAskYes" class="pri" style="flex:1">Baixar</button><button id="capAskNo" style="flex:1">Agora não</button></div>
+        </div>
         <div class="cores" id="capCores"></div>
         <div class="hint" id="capStatus"></div>
         <div id="capProg"><i></i></div>
@@ -311,6 +317,7 @@ if(S.v !== 6){ S.v = 6; S.style = 'faixa'; }
 if(!S.v7){ S.v7 = 1; S.pause = Math.max(+S.pause || 0, 0.5); }
 if(!S.v8){ S.v8 = 1; S.mvol = 3; }   // música padrão bem baixinha (3%)
 if(!S.v9){ S.v9 = 1; S.mvol = 5; S.cappos = 'meio'; }   // novos padrões: música 5%, legenda no meio
+if(!S.v10){ S.v10 = 1; S.cap = 'nao'; }   // começa sem legenda (ela pede para baixar o pacote de 250 MB)
 const save = () => { try { localStorage.setItem('ei-settings', JSON.stringify(S)); } catch(e){} };
 
 // ---------- state ----------
@@ -1315,7 +1322,8 @@ function paintCap(){
   const on = S.cap === 'sim';
   $('capBody').classList.toggle('hidden', !on);
   $('capEdit').classList.toggle('hidden', !on || !capWords.length);
-  if(on && !capWords.length && !capBusy && duration) genCaptions();
+  if(on && !capWords.length && !capBusy && duration) capStartOrAsk();
+  if(!on) $('capAsk').classList.add('hidden');
 }
 // pedaços de até ~28 s de fala (só o que fica no vídeo), cortados nas pausas
 function capPieces(){
@@ -1338,6 +1346,25 @@ function capPieces(){
     return {offset: a, audio};
   });
 }
+// a IA da legenda já está guardada no celular? (baixada antes)
+const IA_CACHE = 'ep-legenda-small-v1';
+const IA_FILES = ['ia/whisper-small/onnx/encoder_model_quantized.onnx', 'ia/whisper-small/onnx/decoder_model_merged_quantized.onnx'];
+async function iaGuardada(){
+  try { const c = await caches.open(IA_CACHE); for(const f of IA_FILES){ if(!(await c.match(new URL(f, location.href).href))) return false; } return true; }
+  catch(e){ return false; }
+}
+let capAskOk = false;
+async function capStartOrAsk(){
+  if(capAskOk || await iaGuardada()){ $('capAsk').classList.add('hidden'); if(S.cap === 'sim' && !capWords.length && !capBusy) genCaptions(); return; }
+  if(S.cap !== 'sim') return;
+  $('capAsk').classList.remove('hidden'); $('capStatus').textContent = '';
+}
+$('capAskYes').onclick = async () => {
+  capAskOk = true; $('capAsk').classList.add('hidden');
+  try { if(navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch(e){}   // pede para o celular não apagar
+  if(S.cap === 'sim' && !capWords.length && !capBusy && duration) genCaptions();
+};
+$('capAskNo').onclick = () => { $('capAsk').classList.add('hidden'); $('capSeg').querySelector('[data-v=nao]').click(); };
 function genCaptions(modelo){
   modelo = 'small';   // só a legenda precisa (a rápida errava demais e dava trabalho corrigir)
   if(!rawPcm){ $('capStatus').textContent = 'Não foi possível ler o áudio deste vídeo.'; return; }
@@ -1350,7 +1377,7 @@ function genCaptions(modelo){
   const pieces = capPieces();
   w.onmessage = e => {
     const m = e.data;
-    if(m.type === 'dl'){ st.textContent = `⏳ Gerando as legendas… aguarde um momento. Na primeira vez o app baixa a IA da legenda (uns 250 MB, use o Wi-Fi): ${Math.round(m.p*100)}%`; bar.style.width = (m.p*100).toFixed(1) + '%'; }
+    if(m.type === 'dl'){ st.textContent = `⏳ Gerando as legendas… aguarde um momento. Baixando o pacote de legendas (só desta vez): ${Math.round(m.p*100)}%`; bar.style.width = (m.p*100).toFixed(1) + '%'; }
     else if(m.type === 'stage' && m.stage === 'run'){ st.textContent = '⏳ Gerando as legendas… aguarde um momento. Pode levar alguns minutos.'; bar.style.width = '0%'; }
     else if(m.type === 'piece'){ st.textContent = `⏳ Gerando as legendas… aguarde um momento (parte ${m.done} de ${m.total}).`; bar.style.width = (m.done/m.total*100).toFixed(1) + '%'; }
     else if(m.type === 'done'){

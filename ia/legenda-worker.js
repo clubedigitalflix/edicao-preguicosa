@@ -17,32 +17,53 @@ const MODELOS = {
 };
 const BIG = 'decoder_model_merged_quantized.onnx';
 let M = MODELOS.small;
-let gotBig = 0, gotSmall = {};
+let got = {};
 const report = () => {
-  const small = Object.values(gotSmall).reduce((a, b) => a + b, 0);
+  const n = Object.values(got).reduce((a, b) => a + b, 0);
   const all = M.parts[0] + M.parts[1] + M.resto;
-  postMessage({ type: 'dl', p: Math.min(1, (gotBig + small) / all) });
+  postMessage({ type: 'dl', p: Math.min(1, n / all) });
 };
 
+// A IA fica GUARDADA no aparelho (Cache Storage): baixa uma vez só; nas próximas vem direto do celular.
+// Só some se a pessoa limpar os dados do navegador ou apagar o app.
+const CACHE = 'ep-legenda-small-v1';
+async function baixar(url, nome) {
+  const r = await fetch(url);
+  if (!r.ok) return null;
+  const rd = r.body.getReader(), chunks = [];
+  for (;;) {
+    const { done, value } = await rd.read();
+    if (done) break;
+    chunks.push(value); got[nome] = (got[nome] || 0) + value.length; report();
+  }
+  return new Blob(chunks);
+}
 env.useCustomCache = true;
 env.customCache = {
   async match(key) {
     key = String(key && key.url ? key.url : key);
-    if (!key.endsWith(BIG)) return undefined;
     const url = key.startsWith('http') ? key : new URL(key, BASE).href;
-    const bufs = [];
-    for (let i = 0; i < M.parts.length; i++) {
-      const r = await fetch(url + '.part' + i);
-      if (!r.ok) throw new Error('Falha ao baixar a IA (parte ' + i + ')');
-      const rd = r.body.getReader(), chunks = [];
-      for (;;) {
-        const { done, value } = await rd.read();
-        if (done) break;
-        chunks.push(value); gotBig += value.length; report();
+    if (!url.startsWith(BASE)) return undefined;
+    let cache = null;
+    try { cache = await caches.open(CACHE); const hit = await cache.match(url); if (hit) return hit; } catch (e) { cache = null; }
+    let blob;
+    if (url.endsWith(BIG)) {
+      // o arquivo maior vem em 2 partes (limite de tamanho por arquivo); aqui elas são juntadas de novo
+      const bufs = [];
+      for (let i = 0; i < M.parts.length; i++) {
+        const b = await baixar(url + '.part' + i, 'big' + i);
+        if (!b) throw new Error('Falha ao baixar a IA (parte ' + i + ')');
+        bufs.push(b);
       }
-      bufs.push(new Blob(chunks));
+      blob = new Blob(bufs);
+    } else {
+      blob = await baixar(url, url);
+      if (!blob) return undefined;   // arquivo opcional que não existe
     }
-    return new Response(new Blob(bufs));
+    if (cache) {
+      try { await cache.put(url, new Response(blob)); const hit = await cache.match(url); if (hit) return hit; } catch (e) {}
+    }
+    return new Response(blob);
   },
   async put() {}
 };
@@ -52,10 +73,7 @@ async function load() {
   if (asr) return asr;
   asr = await pipeline('automatic-speech-recognition', M.pasta, {
     dtype: { encoder_model: 'q8', decoder_model_merged: 'q8' },
-    device: 'wasm',
-    progress_callback: p => {
-      if (p.status === 'progress' && p.file) { gotSmall[p.file] = p.loaded || 0; report(); }
-    }
+    device: 'wasm'
   });
   return asr;
 }
