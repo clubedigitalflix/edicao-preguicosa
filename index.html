@@ -133,7 +133,7 @@
 </style>
 </head>
 <body>
-<header>Edição <span>Preguiçosa</span><small id="ver">V37</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
+<header>Edição <span>Preguiçosa</span><small id="ver">V38</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
 <main>
   <section class="card" id="startCard">
     <label id="pick">
@@ -1869,16 +1869,46 @@ async function exportFast(pieces){
   const S_ = T.samples, tsc = T.ts;
   const sec = x => (x.cts - T.shift)/tsc;
   // guarda só o quadro da vez (cur) e poucos à frente (queue): o decodificador do celular tem pouco espaço
-  let queue = [], wake = null, cur = null, wantNow = -1, discard = false;
-  const take = f => { if(!cur || f.timestamp >= cur.timestamp){ if(cur) cur.close(); cur = f; } else f.close(); };
-  const dec = new VideoDecoder({output: f => {
-    if(discard) f.close(); else if(f.timestamp <= wantNow) take(f); else queue.push(f);
-    if(wake){ wake(); wake = null; }
-  }, error: e => fail = e});
-  dec.configure(T.cfg);
+  // stale = último quadro bom: fica na tela até chegar o próximo (nunca tela preta)
+  let queue = [], wake = null, cur = null, stale = null, wantNow = -1;
+  const take = f => { if(!cur || f.timestamp >= cur.timestamp){ if(cur) cur.close(); cur = f; if(stale){ stale.close(); stale = null; } } else f.close(); };
+  // Fontes da imagem, da melhor para a mais garantida. Alguns Androids (ex.: Galaxy A53) entregam quadros
+  // pretos ou nenhum quadro do vídeo original: aí o app tenta o decodificador por software e, por fim,
+  // a cópia leve da prévia (que já funcionou neste aparelho). hw = original no chip de vídeo.
+  const swCfg = Object.assign({}, T.cfg, {hardwareAcceleration: 'prefer-software'});
+  const swOk = (await VideoDecoder.isConfigSupported(swCfg).catch(() => ({supported: false}))).supported;
+  const modes = ['hw']; if(swOk) modes.push('sw'); if(pxChunks && pxCfg) modes.push('px');
+  const cfgOf = m => modes[m] === 'hw' ? T.cfg : modes[m] === 'sw' ? swCfg : pxCfg;
+  const used = new Set(), blanks = modes.map(() => 0);
+  let base = 0, mode = 0, dec = null, decErr = null;
+  const mkDec = () => {
+    if(dec){ try { dec.close(); } catch(e){} }
+    decErr = null;
+    const d = new VideoDecoder({output: f => {
+      if(d !== dec) f.close(); else if(f.timestamp <= wantNow) take(f); else queue.push(f);
+      if(wake){ wake(); wake = null; }
+    }, error: e => { if(d === dec) decErr = e; }});
+    d.configure(cfgOf(mode)); dec = d; used.add(modes[mode]);
+  };
+  const isPx = () => modes[mode] === 'px';
+  const cnt = () => isPx() ? pxChunks.length : S_.length;
+  const tAt = i => isPx() ? pxChunks[i].ts/1e6 : S_[i].dts/tsc;
+  const keyBefore = t => {   // quadro-chave antes do instante t
+    let k = 0;
+    if(isPx()){ for(let i = 0; i < pxChunks.length; i++){ if(pxChunks[i].ts > t*1e6 + 1000) break; if(pxChunks[i].key) k = i; } }
+    else for(let i = 0; i < S_.length; i++){ if(S_[i].dts/tsc > t + 3) break; if(S_[i].is_sync && sec(S_[i]) <= t + 0.001) k = i; }
+    return k;
+  };
+  const bc = document.createElement('canvas'); bc.width = bc.height = 16;
+  const bx = bc.getContext('2d', {willReadFrequently: true});
+  const isBlank = f => {
+    try { bx.clearRect(0, 0, 16, 16); bx.drawImage(f, 0, 0, 16, 16); const d = bx.getImageData(0, 0, 16, 16).data; let m = 0; for(let i = 0; i < d.length; i += 4) m = Math.max(m, d[i], d[i+1], d[i+2]); return m < 4; }
+    catch(e){ return false; }
+  };
   const waitOut = ms => new Promise(r => { wake = r; setTimeout(r, ms); });
   // lê do arquivo um lote de quadros seguidos de uma vez só
   async function feed(from, to){
+    if(isPx()){ for(let i = from; i < to; i++){ const c = pxChunks[i]; dec.decode(new EncodedVideoChunk({type: c.key ? 'key' : 'delta', timestamp: c.ts, data: c.data})); } return; }
     const a = S_[from].offset, b = S_[to - 1].offset + S_[to - 1].size;
     const buf = b - a < 24<<20 ? new Uint8Array(await T.file.slice(a, b).arrayBuffer()) : null;
     for(let i = from; i < to; i++){
@@ -1892,29 +1922,47 @@ async function exportFast(pieces){
   try {
     for(const p of pieces){
       if(stopFlag || fail) break;
-      // começa do quadro-chave antes do início do pedaço
-      let k = 0; for(let i = 0; i < S_.length; i++){ if(S_[i].dts/tsc > p.s + 3) break; if(S_[i].is_sync && sec(S_[i]) <= p.s + 0.001) k = i; }
-      dec.reset(); queue.forEach(f => f.close()); queue = []; if(cur){ cur.close(); cur = null; }
-      dec.configure(T.cfg);
-      let next = k, ended = false;
+      let next = 0, ended = false, first = true, since = 0;
       const endT = p.e + 0.5;
+      // (re)começa a decodificar do quadro-chave antes de t, na fonte m
+      const restart = (m, t) => {
+        if(m !== mode || !dec || dec.state === 'closed' || decErr){ mode = m; mkDec(); }
+        else { dec.reset(); dec.configure(cfgOf(mode)); }
+        queue.forEach(f => f.close()); queue = [];
+        if(cur){ if(stale) stale.close(); stale = cur; cur = null; }
+        next = keyBefore(t); ended = false;
+      };
+      restart(base, p.s);
       for(; n < nOut && n/FPS < p.o + p.d - 1e-6; n++){
         if(stopFlag || fail) break;
         const st = p.s + (n/FPS - p.o)*sp, want = (st + 0.5/FPS)*1e6 + 1000;   // +1 ms: evita erro de arredondamento na fronteira entre quadros
         wantNow = want;
         const settle = () => { queue.sort((a, b) => a.timestamp - b.timestamp); while(queue.length && queue[0].timestamp <= want) take(queue.shift()); };
-        settle();
-        // decodifica até aparecer um quadro depois do instante desejado
-        while(!queue.length && !ended){
-          if(next < S_.length && S_[next].dts/tsc <= endT + 1){
-            if(dec.decodeQueueSize < 4){ const to = Math.min(S_.length, next + 4); await feed(next, to); next = to; }
-            else await waitOut(30);
-          } else { await dec.flush(); ended = true; }
-          if(fail) throw fail;
+        for(;;){
           settle();
+          // decodifica até aparecer um quadro depois do instante desejado
+          while(!queue.length && !ended && !decErr){
+            if(next < cnt() && tAt(next) <= endT + 1){
+              if(dec.decodeQueueSize < 4){ const to = Math.min(cnt(), next + 4); await feed(next, to); next = to; }
+              else await waitOut(30);
+            } else { try { await dec.flush(); } catch(e){ if(!decErr) decErr = e; } ended = true; }
+            if(fail) throw fail;
+            settle();
+          }
+          if(!cur && queue.length) take(queue.shift());
+          // sem imagem (erro, nenhum quadro ou quadro preto)? passa para a próxima fonte, a partir de agora
+          const bad = decErr || (first && !cur) || ((first || since >= 30) && cur && isBlank(cur));
+          if(bad && mode < modes.length - 1){
+            if(cur && !decErr && isBlank(cur)){ cur.close(); cur = null; }
+            blanks[mode]++; if(blanks[mode] >= 2 && base <= mode) base = mode + 1;   // falhou de novo: nem tenta mais esta fonte
+            restart(mode + 1, st); first = true; since = 0; continue;
+          }
+          if(bad && decErr && !cur && !stale) throw decErr;
+          if(since >= 30) since = 0;
+          break;
         }
-        if(!cur && queue.length) take(queue.shift());
-        frameSrc = cur;
+        first = false; since++;
+        frameSrc = cur || stale;
         draw(st, (p.o0 != null ? p.o0 : p.o) + (st - p.s), p.k);
         frameSrc = null;
         const vf = new VideoFrame(cv, {timestamp: Math.round(n*1e6/FPS), duration: Math.round(1e6/FPS)});
@@ -1931,12 +1979,12 @@ async function exportFast(pieces){
     if(fail) throw fail;
     if(stopFlag) return null;
     await venc.flush(); await aenc.flush();
-    expInfo = `som ${Math.round(aBytes/1024)} KB, pico ${mixPeak > 0 ? Math.round(20*Math.log10(mixPeak)) : -99} dB`;
+    expInfo = (used.size > 1 || !used.has('hw') ? 'imagem: ' + [...used].join('+') + ' · ' : '') + `som ${Math.round(aBytes/1024)} KB, pico ${mixPeak > 0 ? Math.round(20*Math.log10(mixPeak)) : -99} dB`;
     if(!aChunks) throw new NoFast('o som não foi gravado');
     mux.finalize();
     return new Blob([target.buffer], {type: 'video/mp4'});
   } finally {
-    frameSrc = null; if(cur) cur.close(); queue.forEach(f => f.close());
+    frameSrc = null; if(cur) cur.close(); if(stale) stale.close(); queue.forEach(f => f.close());
     try { dec.close(); } catch(e){} try { venc.close(); } catch(e){} try { aenc.close(); } catch(e){}
     setRes(PREVIEW_MAX);
   }
