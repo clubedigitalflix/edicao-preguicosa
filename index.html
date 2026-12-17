@@ -104,6 +104,7 @@
   #status{font-size:13px;color:var(--mut);margin-top:8px;min-height:18px}
   #result video{width:100%;max-height:60vh;border-radius:10px;background:#000}
   .hidden{display:none!important}
+  #vidPlay{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;width:76px;height:76px;border-radius:50%;border:2px solid rgba(255,255,255,.85);background:rgba(0,0,0,.55);color:#fff;font-size:32px;padding:0 0 0 6px;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 18px rgba(0,0,0,.5)}
   .brand{display:flex;align-items:center;justify-content:center;gap:10px;margin:18px 0 4px;color:var(--mut);font-size:13px}
   .brand img{height:52px;width:auto;border-radius:6px}
   #lazyLine{min-height:34vh;margin:18px 0 6px;padding:0 6px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:clamp(22px,6.6vw,30px);line-height:1.35;font-weight:700;font-style:italic;color:var(--acc);transition:opacity .5s}
@@ -117,7 +118,7 @@
 </style>
 </head>
 <body>
-<header>Edição <span>Preguiçosa</span><small id="ver">V27</small></header>
+<header>Edição <span>Preguiçosa</span><small id="ver">V28</small></header>
 <main>
   <section class="card" id="startCard">
     <label id="pick">
@@ -150,10 +151,10 @@
     <!-- tudo numa tela só do celular: prévia em cima, vídeo menor, linha do tempo e ouvir trecho logo abaixo -->
     <section class="card" id="viewCard">
       <div class="row" style="margin-bottom:8px">
-        <button id="playBtn" class="pri" style="flex:1">▶ Ver prévia</button>
+        <button id="playBtn" class="pri" style="flex:1">↺ Ver do começo</button>
         <button id="newBtn">Trocar vídeo</button>
       </div>
-      <div id="stage"><canvas id="cv"></canvas></div>
+      <div id="stage"><canvas id="cv"></canvas><button id="vidPlay" class="hidden" aria-label="Tocar o vídeo editado">▶</button></div>
       <div id="stats"></div>
       <div id="tlWrap" style="margin-top:8px"><canvas id="tl"></canvas></div>
       <div class="tlzoom"><span>🔍</span><input type="range" id="tlZoom" min="1" max="12" step="0.5" value="1" aria-label="Tamanho da linha do tempo"><b id="tlZoomLbl">1x</b></div>
@@ -245,8 +246,8 @@
         <label class="btn" style="display:block;text-align:center;margin-top:8px">🎵 Usar música do meu celular<input type="file" id="musFile" accept="audio/*" hidden></label>
         <div class="hint" id="musInfo"></div>
         <label class="f">Volume da música: <b id="musVolLbl"></b></label>
-        <input type="range" id="musVol" min="2" max="40" step="1">
-        <div class="hint">Começa baixinha (10%) para não atrapalhar a sua voz. Entra e sai suave no começo e no fim do vídeo.</div>
+        <input type="range" id="musVol" min="1" max="40" step="1">
+        <div class="hint">Começa baixinha (3%) para não atrapalhar a sua voz. Entra e sai suave no começo e no fim do vídeo.</div>
       </div>
     </section>
 
@@ -285,7 +286,7 @@ const TITLE_DUR = 4;   // segundos padrão do título (você ajusta em cada um c
 const HOP = 0.01;
 
 // ---------- settings (persisted) ----------
-const DEF = {v:6, mus:'nao', musId:'', mvol:10, speed:'1', cut:'medio', pause:0.5, zoom:'medio', style:'faixa', tsize:'medio', cap:'nao', capsize:'medio', cappos:'baixo', tpos:'topo', lpos:'tr', lsize:18, logo:null};
+const DEF = {v:6, mus:'nao', musId:'', mvol:3, speed:'1', cut:'medio', pause:0.5, zoom:'medio', style:'faixa', tsize:'medio', cap:'nao', capsize:'medio', cappos:'baixo', tpos:'topo', lpos:'tr', lsize:18, logo:null};
 let S = Object.assign({}, DEF);
 try { Object.assign(S, JSON.parse(localStorage.getItem('ei-settings') || '{}')); } catch(e){}
 if(![2,3,4,5,6].includes(S.v)){ S.cut = 'medio'; S.pause = 0.25; }
@@ -294,6 +295,7 @@ if(S.v !== 5 && S.v !== 6) S.tsize = 'medio';
 if(S.v !== 6){ S.v = 6; S.style = 'faixa'; }
 // V20: pausas curtas dentro da frase não são mais cortadas (o corte picotado vinha daí)
 if(!S.v7){ S.v7 = 1; S.pause = Math.max(+S.pause || 0, 0.5); }
+if(!S.v8){ S.v8 = 1; S.mvol = 3; }   // música padrão bem baixinha (3%)
 const save = () => { try { localStorage.setItem('ei-settings', JSON.stringify(S)); } catch(e){} };
 
 // ---------- state ----------
@@ -908,7 +910,10 @@ $('tlZoom').addEventListener('input', () => {
   sizeTimeline(); keepVisible(cursor, true);
 });
 window.addEventListener('resize', () => { if(!$('editor').classList.contains('hidden')) sizeTimeline(); });
+let lastPlayT = 0, pausedAt = null, pvFull = false;
+window.__eiPos = () => ({lastPlayT, pausedAt, running});
 function drawTimeline(playT){
+  if(playT != null) lastPlayT = playT;
   const W = tl.width, H = tl.height; if(!W || !duration) return;
   tctx.clearRect(0,0,W,H);
   // fundo preto = cortado; fundo claro = fica no vídeo
@@ -950,7 +955,7 @@ tl.addEventListener('click', async e => {
   const r = tl.getBoundingClientRect();
   const t = clamp((e.clientX - r.left)/r.width, 0, 1)*duration;
   await stopPlayback();   // se algo estiver tocando, para e seleciona o novo ponto
-  showStill(t);
+  pausedAt = t; showStill(t);   // o ▶ do vídeo continua deste ponto
   const rg = regionAt(t);
   if(rg.kept) fineOpen(rg); else fineHide();
 });
@@ -1030,7 +1035,7 @@ async function stopPlayback(){
 $('addHere').onclick = () => addTitle(snapSrc(cursor));
 // tocou em outro ajuste com o vídeo tocando: para o play sozinho e já aplica o que você tocou
 // (os botões Ouvir, a linha do tempo, cortar/desfazer e os títulos têm o próprio jeito de lidar com isso)
-const KEEP_PLAYING = '[data-a=play], #playBtn, #expBtn, #selBtn, #fineBox, #cutHere, #undoCut, #addHere, [data-a=add], .tbox, #tl, #capText, #capList';
+const KEEP_PLAYING = '[data-a=play], #playBtn, #vidPlay, #expBtn, #selBtn, #fineBox, #cutHere, #undoCut, #addHere, [data-a=add], .tbox, #tl, #capText, #capList';
 document.addEventListener('click', async e => {
   if(!running || exporting) return;
   const el = e.target.closest('button, input, label'); if(!el || el.closest(KEEP_PLAYING)) return;
@@ -1053,6 +1058,7 @@ function regionAt(t){
 }
 function updCutBtn(){
   if(!duration) return;
+  $('vidPlay').classList.toggle('hidden', running || exporting);
   const r = regionAt(cursor);
   $('cutHere').textContent = r.kept ? '✂ Cortar este trecho' : '↺ Manter este trecho';
   $('undoCut').disabled = exporting || !manual.length;
@@ -1487,8 +1493,27 @@ function capEditOnVideo(e){
   inp.focus({preventScroll: true});   // ainda dentro do toque: o iPhone abre o teclado
   inp.scrollIntoView({block: 'center', behavior: 'smooth'});
   if(running) stopPlayback();
+  return true;
 }
-cv.addEventListener('click', e => { capEditOnVideo(e); });
+// play/pause dentro do vídeo: tocar no vídeo pausa; o ▶ continua de onde parou
+async function vidToggle(){
+  if(exporting || !duration) return;
+  if(running){
+    const wasFull = pvFull; await stopPlayback();
+    if(wasFull){ pausedAt = lastPlayT; cursor = pausedAt; showStill(pausedAt); }
+    return;
+  }
+  let from = pausedAt; pausedAt = null;
+  const lastEnd = segs.length ? segs[segs.length - 1].e : 0;
+  if(from == null || from >= lastEnd - 0.1) from = 0;
+  interrupted = false; pvFull = true;
+  try { await runEdit(false, from > 0 ? {from, to: Infinity} : null); }
+  catch(e){ console.warn(e); $('status').textContent = 'A prévia deu erro: ' + (e && e.message || e) + '. Toque de novo no ▶.'; pxFailed++; }
+  finally { pvFull = false; }
+  if(!interrupted){ pausedAt = null; showStill(cursor); }
+}
+cv.addEventListener('click', e => { if(capEditOnVideo(e)) return; vidToggle(); });
+$('vidPlay').onclick = e => { e.stopPropagation(); vidToggle(); };
 
 // ---------- settings bindings ----------
 const refresh = () => { compute(); showStill(snapSrc(cursor)); };
@@ -2141,7 +2166,8 @@ async function runEdit(record, range){
 }
 
 function setBusy(b, rec){
-  $('playBtn').textContent = b && !rec ? '■ Parar prévia' : '▶ Ver prévia';
+  $('playBtn').textContent = b && !rec ? '■ Parar prévia' : '↺ Ver do começo';
+  $('vidPlay').classList.toggle('hidden', !!b || !duration);
   $('expBtn').textContent = b && rec ? 'Cancelar exportação' : 'Exportar vídeo';
   $('playBtn').disabled = b && rec; $('expBtn').disabled = b && !rec;
   $('prog').style.display = b ? 'block' : 'none';
@@ -2199,9 +2225,10 @@ $('readyPlay').onclick = () => { if(exporting) return; $('viewCard').scrollIntoV
     ', provavelmente por falta de memória. Feche outros apps e tente de novo. Se continuar, grave em 1080p em vez de 4K (no iPhone: Ajustes › Câmera › Gravar Vídeo).'; }
 $('playBtn').onclick = async () => {
   if(running){ stopFlag = true; return; }
-  interrupted = false;
+  interrupted = false; pausedAt = null; pvFull = true;
   try { await runEdit(false); }
-  catch(e){ console.warn(e); $('status').textContent = 'A prévia deu erro: ' + (e && e.message || e) + '. Toque de novo em ▶ Ver prévia.'; pxFailed++; return; }
+  catch(e){ console.warn(e); $('status').textContent = 'A prévia deu erro: ' + (e && e.message || e) + '. Toque de novo em ↺ Ver do começo.'; pxFailed++; return; }
+  finally { pvFull = false; }
   if(!interrupted) showStill(cursor);
 };
 let wakeLock = null;
