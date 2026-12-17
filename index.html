@@ -102,7 +102,7 @@
 </style>
 </head>
 <body>
-<header>Edição <span>Preguiçosa</span><small id="ver">V19</small></header>
+<header>Edição <span>Preguiçosa</span><small id="ver">V20</small></header>
 <main>
   <section class="card" id="startCard">
     <label id="pick">
@@ -239,13 +239,15 @@ const TITLE_DUR = 4;   // segundos padrão do título (você ajusta em cada um c
 const HOP = 0.01;
 
 // ---------- settings (persisted) ----------
-const DEF = {v:6, cut:'medio', pause:0.25, zoom:'medio', style:'faixa', tsize:'medio', cap:'nao', capsize:'medio', cappos:'baixo', tpos:'topo', lpos:'tr', lsize:18, logo:null};
+const DEF = {v:6, cut:'medio', pause:0.5, zoom:'medio', style:'faixa', tsize:'medio', cap:'nao', capsize:'medio', cappos:'baixo', tpos:'topo', lpos:'tr', lsize:18, logo:null};
 let S = Object.assign({}, DEF);
 try { Object.assign(S, JSON.parse(localStorage.getItem('ei-settings') || '{}')); } catch(e){}
 if(![2,3,4,5,6].includes(S.v)){ S.cut = 'medio'; S.pause = 0.25; }
 if(![4,5,6].includes(S.v)) S.zoom = 'medio';
 if(S.v !== 5 && S.v !== 6) S.tsize = 'medio';
 if(S.v !== 6){ S.v = 6; S.style = 'faixa'; }
+// V20: pausas curtas dentro da frase não são mais cortadas (o corte picotado vinha daí)
+if(!S.v7){ S.v7 = 1; S.pause = Math.max(+S.pause || 0, 0.5); }
 const save = () => { try { localStorage.setItem('ei-settings', JSON.stringify(S)); } catch(e){} };
 
 // ---------- state ----------
@@ -314,7 +316,7 @@ async function loadFile(f){
   const fail = msg => { busyMark(null); clearInterval(workTimer); $('workCard').classList.add('hidden'); $('startCard').classList.remove('hidden'); st.textContent = msg; };
   if(fileURL) URL.revokeObjectURL(fileURL);
   if(proxyURL){ URL.revokeObjectURL(proxyURL); proxyURL = null; }
-  pxChunks = null; pxCfg = null;
+  pxChunks = null; pxCfg = null; pxFailed = false;
   fileURL = URL.createObjectURL(f);
   useV(0); vids.forEach(v => { v.muted = true; v.src = fileURL; });
   try {
@@ -578,8 +580,27 @@ function compute(){
     regs = regs.filter(r => r.e - r.s >= 0.18 && r.pk >= thr + 4 && (!vo || (r.vt >= need[0] && r.mrun >= need[1] && r.mov >= 0.3)))
                .map(r => vo ? [Math.max(r.s, r.fv - 0.15), Math.min(r.e, r.lv + 0.2)] : [r.s, r.e]);
     // pad & merge gaps shorter than allowed pause
-    // folga antes e depois da fala: o corte não fica "seco" no meio da frase
-    const [PRE, POST] = {suave:[0.30, 0.30], medio:[0.24, 0.24], forte:[0.18, 0.20]}[S.cut] || [0.24, 0.24], maxPause = +S.pause;
+    // ajuste fino: acha o ponto exato onde o som da fala começa e termina (de 10 em 10 ms),
+    // em vez de usar uma folga fixa. Pega o começo suave das palavras ("s", "f", respiração) e o fim que vai sumindo.
+    const fe = fineEnv();
+    if(fe){
+      const {e: env, step: ST, th} = fe, N = env.length;
+      regs = regs.map(([a, b]) => {
+        // anda para trás/frente enquanto ainda há som de fala; atravessa quedas curtas (até 90 ms, ex.: "p", "t")
+        // o "silêncio" é medido ali do lado (o barulho da sala muda): fala = 8 dB acima dele
+        const GAP = Math.round(0.09/ST), W = Math.round(0.8/ST);
+        const floorAt = (x0, x1) => { const v = Array.from(env.subarray(Math.max(0, x0), Math.min(N, x1))).sort((p, q) => p - q); return v.length ? v[Math.floor(v.length*0.2)] : -120; };
+        let i0 = Math.floor(a/ST), best = i0, lim = Math.max(0, i0 - Math.round(0.6/ST));
+        const thS = Math.max(th, floorAt(i0 - W, i0) + 8);
+        for(let i = i0 - 1, miss = 0; i >= lim && miss <= GAP; i--){ if(env[i] > thS){ best = i; miss = 0; } else miss++; }
+        let j0 = Math.ceil(b/ST), bestE = j0, limE = Math.min(N - 1, j0 + Math.round(0.8/ST));
+        const thE = Math.max(th, floorAt(j0, j0 + W) + 8);
+        for(let j = j0, miss = 0; j <= limE && miss <= GAP; j++){ if(env[j] > thE){ bestE = j + 1; miss = 0; } else miss++; }
+        return [Math.min(a, best*ST), Math.max(b, bestE*ST)];
+      });
+    }
+    // depois de achar a fala exata, deixa um respiro curto antes e depois: o corte não fica "seco" nem picotado
+    const [PRE, POST] = {suave:[0.20, 0.30], medio:[0.15, 0.22], forte:[0.10, 0.16]}[S.cut] || [0.15, 0.22], maxPause = +S.pause;
     for(const r of regs){
       // a primeira fala ganha folga extra: é onde o corte seco mais aparece (o vídeo começa "comendo" a palavra)
       const s = clamp(r[0] - PRE - (segs.length ? 0 : 0.15), 0, duration), e = clamp(r[1]+POST, 0, duration);
@@ -787,7 +808,7 @@ async function showStill(t){
   if(running) return;
   cursor = t;
   let fr = null;
-  if(pxChunks){ try { fr = await stillFrame(t); } catch(e){ fr = null; } if(running || cursor !== t){ if(fr) fr.close(); return; } }
+  if(pxChunks && !pxFailed){ try { fr = await withTimeout(stillFrame(t), 2000, 'imagem'); } catch(e){ fr = null; } if(running || cursor !== t){ if(fr) fr.close(); return; } }
   if(!fr) await seekTo(t);
   const k = segAt(t);
   // if a title starts here, show it mid-animation
@@ -995,6 +1016,26 @@ function renderUI(){
   drawTimeline();
   markPlaying();
   capRefresh();
+}
+
+// volume do som de 10 em 10 ms (para achar o começo e o fim exatos da fala)
+let fineCache = null;
+function fineEnv(){
+  if(!audioBuf) return null;
+  if(fineCache && fineCache.buf === audioBuf) return fineCache;
+  const d = audioBuf.getChannelData(0), d2 = audioBuf.numberOfChannels > 1 ? audioBuf.getChannelData(1) : null;
+  const sr = audioBuf.sampleRate, step = 0.01, n = Math.floor(audioBuf.duration/step), hop = Math.round(sr*step);
+  const e = new Float32Array(n);
+  for(let k = 0; k < n; k++){
+    let q = 0; const o = k*hop;
+    for(let i = 0; i < hop; i++){ const v = d2 ? (d[o+i] + d2[o+i])/2 : d[o+i]; q += v*v; }
+    e[k] = 10*Math.log10(q/hop + 1e-12);
+  }
+  // fundo (silêncio da sala) e nível da voz; limite = 25% do caminho entre os dois (no mínimo 6 dB acima do fundo)
+  const so = Float32Array.from(e).sort(), nf = so[Math.floor(n*0.1)], sp = so[Math.floor(n*0.9)];
+  const th = Math.max(nf + 5, nf + 0.2*(sp - nf));
+  fineCache = {buf: audioBuf, e, step, th, nf, sp}; window.__eiFine = [nf, sp, th].map(x => +x.toFixed(1));
+  return fineCache;
 }
 
 // ---------- legenda (IA no aparelho) ----------
@@ -1229,7 +1270,8 @@ $('logoFile').addEventListener('change', e => {
     const sc = Math.min(1, 512/Math.max(img.width, img.height)), c = document.createElement('canvas');
     c.width = Math.round(img.width*sc); c.height = Math.round(img.height*sc);
     c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
-    setLogo(c.toDataURL('image/png'));
+    const du = c.toDataURL('image/png'); c.width = c.height = 0;   // libera a memória de imagem na hora (o iPhone tem pouca)
+    setLogo(du);
   };
   img.src = u; e.target.value = '';
 });
@@ -1548,7 +1590,7 @@ function status(t){ $('status').textContent = t; }
 // Vídeo pesado (ex.: 4K do iPhone) trava a prévia. Ao abrir, o app faz uma cópia pequena
 // (no máximo 1280 px), com quadro-chave a cada 10 quadros para pular de trecho na hora.
 // A prévia usa a cópia; a exportação continua usando o vídeo ORIGINAL em qualidade cheia.
-let proxyURL = null;
+let proxyURL = null, pxFailed = false;
 // ===== Prévia quadro a quadro =====
 // O player de vídeo do iPhone atrasa e engasga ao pular de trecho. A prévia agora monta a imagem
 // a partir da cópia leve guardada na memória (quadro-chave a cada 10 quadros): o som manda e
@@ -1656,7 +1698,7 @@ async function makeProxy(onProg){
   try { dec.close(); enc.close(); } catch(e){}
   mux.finalize();
   if(!nOut) throw new Error('cópia vazia');
-  pxChunks = store; pxCfg = cfgOut;
+  pxChunks = store; pxCfg = cfgOut; pc.width = pc.height = 0;
   return URL.createObjectURL(new Blob([target.buffer], {type: 'video/mp4'}));
 }
 // troca o vídeo que os dois players usam (cópia leve ou original)
@@ -1694,17 +1736,25 @@ async function playPieces(pieces, record){
   let rec = null, chunks = [], mime = '';
   const nodes = [];
   const total = pieces.reduce((q, p) => q + p.e - p.s, 0);
-  const fps = !record && pxChunks && audioBuf ? [pieceDec(), pieceDec()] : null;   // prévia quadro a quadro
+  let fps = !record && pxChunks && audioBuf && !pxFailed ? [pieceDec(), pieceDec()] : null;   // prévia quadro a quadro
   try {
     vids.forEach(v => { v.muted = true; v.playbackRate = 1; });
     if(fps){
-      fps[0].start(0, pieces[0]); if(pieces[1]) fps[1].start(1, pieces[1]);
-      // só solta o som quando a primeira imagem já está pronta (na 1ª prévia o iPhone demora para "acordar")
-      const tw = performance.now(); let f0 = null;
-      while(performance.now() - tw < 2500 && !(f0 = fps[0].frameAt(pieces[0].s))) await new Promise(r => setTimeout(r, 15));
-      if(f0){ frameSrc = f0; draw(pieces[0].s, pieces[0].o0, pieces[0].k); frameSrc = null; }
+      try {
+        fps[0].start(0, pieces[0]); if(pieces[1]) fps[1].start(1, pieces[1]);
+        // só solta o som quando a primeira imagem já está pronta (na 1ª prévia o iPhone demora para "acordar")
+        const tw = performance.now(); let f0 = null;
+        while(performance.now() - tw < 2500 && !(f0 = fps[0].frameAt(pieces[0].s))) await new Promise(r => setTimeout(r, 15));
+        if(f0){ frameSrc = f0; draw(pieces[0].s, pieces[0].o0, pieces[0].k); frameSrc = null; }
+        else throw new Error('sem imagem');
+      } catch(e){
+        // o iPhone pode "desligar" o decodificador (ex.: depois de abrir a galeria para escolher a logo):
+        // volta a usar o player de vídeo para a prévia não ficar parada
+        console.warn('prévia quadro a quadro falhou', e); pxFailed = true;
+        fps.forEach(d => { try { d.close(); } catch(x){} }); fps = null;
+      }
     }
-    else {
+    if(!fps){
       await seekTo(pieces[0].s);
       draw(video.currentTime, pieces[0].o0, pieces[0].k);
       if(pieces[1]) primeV(vids[1 - curV], pieces[1].s);
@@ -1874,7 +1924,8 @@ $('readyPlay').onclick = () => { if(exporting) return; $('viewCard').scrollIntoV
 $('playBtn').onclick = async () => {
   if(running){ stopFlag = true; return; }
   interrupted = false;
-  await runEdit(false);
+  try { await runEdit(false); }
+  catch(e){ console.warn(e); $('status').textContent = 'A prévia deu erro: ' + (e && e.message || e) + '. Toque de novo em ▶ Ver prévia.'; pxFailed = true; return; }
   if(!interrupted) showStill(cursor);
 };
 let wakeLock = null;
