@@ -49,7 +49,11 @@
   .tbox{flex-basis:100%;margin-top:8px;padding:8px;border:1px solid var(--line);border-radius:10px;background:#12151b}
   .tbox .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:13px;color:var(--mut)}
   .tbox .top button{padding:5px 9px;font-size:13px}
-  #capInline{background:rgba(0,0,0,.78);color:#fff;border:2px solid #ffd400;border-radius:10px;padding:6px 10px;text-align:center;font-weight:900;text-transform:none!important;font-family:system-ui,sans-serif}
+  #capList{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+  .capRow{display:flex;align-items:center;gap:8px}
+  .capRow small{color:var(--mut);font-size:11px;min-width:34px;text-align:right}
+  .capRow input{flex:1;text-transform:none!important;font-size:16px;padding:9px 10px}
+  .capRow input:focus{outline:none;border-color:#ffd400;box-shadow:0 0 0 2px rgba(255,212,0,.35)}
   #capText{width:100%;font:16px/1.5 system-ui,sans-serif;background:#0f1115;color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:10px;resize:vertical}
   #capText:focus{outline:none;border-color:#ff4d5e;box-shadow:0 0 0 2px rgba(255,77,94,.35)}
   #capProg{height:6px;background:#2a2f3a;border-radius:4px;overflow:hidden;margin:8px 0;display:none}
@@ -98,7 +102,7 @@
 </style>
 </head>
 <body>
-<header>Edição <span>Preguiçosa</span><small id="ver">V18</small></header>
+<header>Edição <span>Preguiçosa</span><small id="ver">V19</small></header>
 <main>
   <section class="card" id="startCard">
     <label id="pick">
@@ -165,25 +169,6 @@
       </div>
     </section>
 
-    <section class="card" id="capCard">
-      <h2>Legenda</h2>
-      <div class="seg" id="capSeg"><button data-v="nao">Sem legenda</button><button data-v="sim">Com legenda</button></div>
-      <div id="capBody" class="hidden">
-        <div class="hint" id="capStatus"></div>
-        <div id="capProg"><i></i></div>
-        <div id="capEdit" class="hidden">
-          <div class="hint" style="color:var(--txt);margin-top:10px">✏️ Dica: toque na legenda em cima do vídeo para corrigir ali mesmo.</div>
-          <label class="f">Texto completo da legenda</label>
-          <textarea id="capText" rows="4" spellcheck="true" placeholder="A legenda aparece aqui."></textarea>
-          <div class="hint">Corrija aqui como um texto normal: a legenda do vídeo muda junto. Toque numa frase para ver ela na prévia. Dê Enter para começar uma nova legenda naquele ponto.</div>
-          <label class="f">Tamanho</label>
-          <div class="seg" id="capSizeSeg"><button data-v="pequeno">Pequeno</button><button data-v="medio">Médio</button><button data-v="grande">Grande</button></div>
-          <label class="f">Posição</label>
-          <div class="seg" id="capPosSeg"><button data-v="baixo">Baixo</button><button data-v="meio">Meio</button></div>
-          <button id="capRedo" style="width:100%;margin-top:12px">Gerar de novo (apaga suas correções)</button>
-        </div>
-      </div>
-    </section>
 
     <section class="card">
       <h2>Logomarca</h2>
@@ -198,6 +183,25 @@
       </div>
       <label class="f">Tamanho</label>
       <input type="range" id="logoSize" min="8" max="40" step="1">
+    </section>
+
+    <section class="card" id="capCard">
+      <h2>Legenda</h2>
+      <div class="seg" id="capSeg"><button data-v="nao">Sem legenda</button><button data-v="sim">Com legenda</button></div>
+      <div id="capBody" class="hidden">
+        <div class="hint" id="capStatus"></div>
+        <div id="capProg"><i></i></div>
+        <div id="capEdit" class="hidden">
+          <div class="hint">Cada campo é uma frase que aparece no vídeo, na ordem. Toque e corrija: o vídeo muda junto.</div>
+          <div id="capList"></div>
+          <textarea id="capText" hidden></textarea>
+          <label class="f">Tamanho</label>
+          <div class="seg" id="capSizeSeg"><button data-v="pequeno">Pequeno</button><button data-v="medio">Médio</button><button data-v="grande">Grande</button></div>
+          <label class="f">Posição</label>
+          <div class="seg" id="capPosSeg"><button data-v="baixo">Baixo</button><button data-v="meio">Meio</button></div>
+          <button id="capRedo" style="width:100%;margin-top:12px">Gerar de novo (apaga suas correções)</button>
+        </div>
+      </div>
     </section>
 
     <section class="card hidden" id="result">
@@ -870,7 +874,7 @@ async function stopPlayback(){
 $('addHere').onclick = () => addTitle(snapSrc(cursor));
 // tocou em outro ajuste com o vídeo tocando: para o play sozinho e já aplica o que você tocou
 // (os botões Ouvir, a linha do tempo, cortar/desfazer e os títulos têm o próprio jeito de lidar com isso)
-const KEEP_PLAYING = '[data-a=play], #playBtn, #expBtn, #selBtn, #cutHere, #undoCut, #addHere, [data-a=add], .tbox, #tl, #capText, #capInline';
+const KEEP_PLAYING = '[data-a=play], #playBtn, #expBtn, #selBtn, #cutHere, #undoCut, #addHere, [data-a=add], .tbox, #tl, #capText, #capList';
 document.addEventListener('click', async e => {
   if(!running || exporting) return;
   const el = e.target.closest('button, input, label'); if(!el || el.closest(KEEP_PLAYING)) return;
@@ -997,11 +1001,11 @@ function renderUI(){
 const kept = t => segs.some(g => t >= g.s && t < g.e);
 const norm = w => w.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\p{L}\p{N}]/gu, '');
 function capReset(){
-  capWords = []; capGroups = []; $('capText').value = ''; capShowText = '';
+  capWords = []; capGroups = []; $('capText').value = ''; capShowText = ''; capManual = false;
   if(capWorker){ capWorker.terminate(); capWorker = null; capBusy = false; }
   $('capStatus').textContent = ''; $('capProg').style.display = 'none';
 }
-let capWorker = null, capBusy = false, capShowText = '';
+let capWorker = null, capBusy = false, capShowText = '', capManual = false;
 function paintCap(){
   const on = S.cap === 'sim';
   $('capBody').classList.toggle('hidden', !on);
@@ -1045,8 +1049,8 @@ function genCaptions(){
     else if(m.type === 'piece'){ st.textContent = `Ouvindo o vídeo e escrevendo a legenda… ${m.done} de ${m.total}`; bar.style.width = (m.done/m.total*100).toFixed(1) + '%'; }
     else if(m.type === 'done'){
       capBusy = false; pr.style.display = 'none'; w.terminate(); capWorker = null;
-      capWords = m.words.filter(x => kept((x.s + x.e)/2));
-      st.textContent = capWords.length ? 'Legenda pronta. Confira o texto abaixo.' : 'Não encontrei fala para legendar.';
+      capWords = m.words.filter(x => kept((x.s + x.e)/2)); capFixCase();
+      st.textContent = capWords.length ? 'Legenda pronta. Confira as frases abaixo.' : 'Não encontrei fala para legendar.';
       capShowText = ''; capRefresh(); paintCap(); showStill(cursor);
     }
     else if(m.type === 'error'){
@@ -1093,7 +1097,7 @@ function buildCapGroups(){
   let g = null;
   ws.forEach((x, i) => {
     const prev = ws[i-1];
-    const brk = !g || (prev && (prev.br || /[.!?]$/.test(prev.w) || x.o0 - prev.o1 > 0.6)) || (g.ch + x.w.length + 1 > maxCh && g.ws.length >= 2) || g.ws.length >= 6;
+    const brk = !g || (capManual ? !!(prev && prev.br) : ((prev && (prev.br || /[.!?]$/.test(prev.w) || x.o0 - prev.o1 > 0.6)) || (g.ch + x.w.length + 1 > maxCh && g.ws.length >= 2) || g.ws.length >= 6));
     if(brk){ g = {ws: [], ch: 0}; gs.push(g); }
     g.ws.push(x); g.ch += x.w.length + 1;
   });
@@ -1101,9 +1105,51 @@ function buildCapGroups(){
   return gs;
 }
 // cortes mudaram / lista redesenhada: atualiza a legenda e o texto (sem atrapalhar quem está digitando)
+// primeira palavra do vídeo e começo de cada frase (depois de . ! ?) com letra maiúscula
+function capFixCase(){
+  const vis = capVisible();
+  vis.forEach((x, i) => { if(x.w && (i === 0 || /[.!?…]$/.test(vis[i-1].w))) x.w = x.w.charAt(0).toLocaleUpperCase('pt-BR') + x.w.slice(1); });
+}
+// lista de campos: um por frase que aparece no vídeo
+const capListBusy = () => document.activeElement && document.activeElement.closest && !!document.activeElement.closest('#capList');
+function renderCapList(){
+  const box = $('capList'); if(!box || capListBusy()) return;
+  box.innerHTML = '';
+  const vis = capVisible(); let start = 0;
+  capGroups.forEach(g => {
+    const row = document.createElement('div'); row.className = 'capRow';
+    const t = document.createElement('small'); t.textContent = fmt(g.o0);
+    const inp = document.createElement('input'); inp.type = 'text'; inp.spellcheck = true; inp.dataset.n = g.ws.length;
+    inp.value = vis.slice(start, start + g.ws.length).map(x => x.w).join(' ');
+    start += g.ws.length;
+    row.append(t, inp); box.appendChild(row);
+  });
+}
+function capRowStart(inp){ let st = 0; for(const x of $('capList').querySelectorAll('input')){ if(x === inp) break; st += +x.dataset.n; } return st; }
+function capRowApply(inp){
+  const start = capRowStart(inp), n = +inp.dataset.n;
+  const vis = capVisible().map(x => ({w: x.w, br: x.br})), lastBr = n && vis[start + n - 1] && vis[start + n - 1].br;
+  const nw = inp.value.split(/\s+/).filter(Boolean).map((w, i, a) => ({w, br: i === a.length - 1 && !!lastBr}));
+  vis.splice(start, n, ...nw); inp.dataset.n = nw.length;
+  // depois que a pessoa mexe, cada campo vira exatamente uma legenda na tela (o app não reparte mais)
+  let k = 0; vis.forEach(x => x.br = false);
+  for(const x of $('capList').querySelectorAll('input')){ const c = +x.dataset.n; if(c > 0) vis[k + c - 1].br = true; k += c; }
+  capManual = true;
+  const txt = capTextOf(vis);
+  capApplyText(txt); capFixCase(); capGroups = buildCapGroups(); $('capText').value = txt; capShowText = txt;
+}
+$('capList').addEventListener('focusin', e => {
+  const inp = e.target.closest('input'); if(!inp) return;
+  const w = capVisible()[capRowStart(inp)]; if(w && !running) showStill(w.s + 0.02);
+});
+$('capList').addEventListener('input', e => { const inp = e.target.closest('input'); if(!inp) return; capRowApply(inp); if(!running) showStill(cursor); });
+$('capList').addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); e.target.blur(); } });
+$('capList').addEventListener('focusout', () => setTimeout(() => { if(!capListBusy()){ capRefresh(); } }, 60));
 function capRefresh(){
-  if(!capWords.length){ capGroups = []; return; }
+  if(!capWords.length){ capGroups = []; renderCapList(); return; }
+  capFixCase();
   capGroups = buildCapGroups();
+  renderCapList();
   const ta = $('capText'), txt = capTextOf(capVisible());
   if(document.activeElement !== ta && txt !== capShowText){ ta.value = txt; capShowText = txt; }
 }
@@ -1135,7 +1181,7 @@ bindSeg('capSeg', 'cap', () => { paintCap(); showStill(cursor); });
 bindSeg('capSizeSeg', 'capsize', () => { capGroups = buildCapGroups(); showStill(cursor); });
 bindSeg('capPosSeg', 'cappos', () => showStill(cursor));
 paintCap();
-$('capRedo').onclick = () => { if(capBusy) return; capWords = []; capGroups = []; capShowText = ''; $('capText').value = ''; paintCap(); };
+$('capRedo').onclick = () => { if(capBusy) return; capManual = false; capWords = []; capGroups = []; capShowText = ''; $('capText').value = ''; paintCap(); };
 $('capText').addEventListener('input', () => { capApplyText($('capText').value); capShowText = $('capText').value; if(!running) showStill(cursor); });
 $('capText').addEventListener('blur', () => { capShowText = ''; capRefresh(); });
 // tocar numa palavra do texto mostra aquele momento na prévia
@@ -1146,38 +1192,16 @@ $('capText').addEventListener('click', () => {
   if(w) showStill(w.s + 0.02);
 });
 
-// tocar na legenda em cima do vídeo: abre uma caixinha ali mesmo para corrigir aquela frase
-async function capEditOnVideo(e){
-  if(exporting || !capHit) return false;
+// tocar na legenda em cima do vídeo: leva ao campo daquela frase, lá embaixo, já pronto para corrigir
+function capEditOnVideo(e){
+  if(exporting || !capHit) return;
   const r = cv.getBoundingClientRect(), fy = (e.clientY - r.top)/r.height;
-  if(fy < capHit.y0 || fy > capHit.y1) return false;
-  const g = capHit.g;
-  if(running) await stopPlayback();
-  const gi = capGroups.indexOf(g); if(gi < 0) return true;
-  let start = 0; for(let i = 0; i < gi; i++) start += capGroups[i].ws.length;
-  const n = g.ws.length, old = $('capInline'); if(old) old.remove();
-  const box = document.createElement('input'); box.type = 'text'; box.id = 'capInline';
-  box.value = g.ws.map(x => x.w).join(' ');
-  const st = $('stage').getBoundingClientRect();
-  // a caixa usa a largura toda do quadro preto (o vídeo em pé é estreito); 16px evita o zoom automático do iPhone
-  Object.assign(box.style, {position: 'absolute', zIndex: 5, left: '8px', width: 'calc(100% - 16px)', boxSizing: 'border-box',
-    top: (r.top - st.top + r.height*capHit.cy) + 'px', transform: 'translateY(-50%)', fontSize: '16px'});
-  $('stage').appendChild(box);
-  let done = false;
-  const commit = ok => {
-    if(done) return; done = true; box.remove(); document.body.classList.remove('typing');
-    if(!ok) return;
-    const vis = capVisible().map(x => ({w: x.w, br: x.br})), lastBr = vis[start + n - 1] && vis[start + n - 1].br;
-    const nw = box.value.split(/\s+/).filter(Boolean).map((w, i, a) => ({w, br: i === a.length - 1 && lastBr}));
-    vis.splice(start, n, ...nw);
-    const txt = capTextOf(vis);
-    capApplyText(txt); $('capText').value = txt; capShowText = txt;
-    showStill(cursor);
-  };
-  box.addEventListener('keydown', ev => { if(ev.key === 'Enter'){ ev.preventDefault(); box.blur(); } if(ev.key === 'Escape'){ commit(false); } });
-  box.addEventListener('blur', () => commit(true));
-  box.focus(); box.select();
-  return true;
+  if(fy < capHit.y0 || fy > capHit.y1) return;
+  const gi = capGroups.indexOf(capHit.g); if(gi < 0) return;
+  const inp = $('capList').querySelectorAll('input')[gi]; if(!inp) return;
+  inp.focus({preventScroll: true});   // ainda dentro do toque: o iPhone abre o teclado
+  inp.scrollIntoView({block: 'center', behavior: 'smooth'});
+  if(running) stopPlayback();
 }
 cv.addEventListener('click', e => { capEditOnVideo(e); });
 
