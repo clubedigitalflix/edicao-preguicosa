@@ -1,4 +1,4 @@
-// Legenda automática: IA de fala (Whisper base) rodando no próprio aparelho.
+// Legenda automática: IA de fala (Whisper base ou small) rodando no próprio aparelho.
 // Tudo vem desta pasta (ia/); nada é enviado para a internet.
 import { pipeline, env } from './transformers.min.js';
 
@@ -11,14 +11,18 @@ env.backends.onnx.wasm.wasmPaths = BASE;
 env.backends.onnx.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
 
 // o arquivo maior da IA vem em 2 partes (limite de tamanho por arquivo); aqui elas são juntadas de novo
+// base = rápida; small = mais precisa (erra menos números e nomes), baixa mais e demora mais
+const MODELOS = {
+  base:  { pasta: 'whisper-base',  parts: [27000000, 26712708], resto: 23159167 + 2480466 + 282682 + 8000 },
+  small: { pasta: 'whisper-small', parts: [80000000, 76795750], resto: 92240498 + 2480466 + 282683 + 8000 }
+};
 const BIG = 'decoder_model_merged_quantized.onnx';
-const PARTS = [27000000, 26712708];
-const SMALL_TOTAL = 23159167 + 2480466 + 282682 + 8000;   // encoder + tokenizer + configs (aprox.)
-const ALL = PARTS[0] + PARTS[1] + SMALL_TOTAL;
+let M = MODELOS.base;
 let gotBig = 0, gotSmall = {};
 const report = () => {
   const small = Object.values(gotSmall).reduce((a, b) => a + b, 0);
-  postMessage({ type: 'dl', p: Math.min(1, (gotBig + small) / ALL) });
+  const all = M.parts[0] + M.parts[1] + M.resto;
+  postMessage({ type: 'dl', p: Math.min(1, (gotBig + small) / all) });
 };
 
 env.useCustomCache = true;
@@ -28,7 +32,7 @@ env.customCache = {
     if (!key.endsWith(BIG)) return undefined;
     const url = key.startsWith('http') ? key : new URL(key, BASE).href;
     const bufs = [];
-    for (let i = 0; i < PARTS.length; i++) {
+    for (let i = 0; i < M.parts.length; i++) {
       const r = await fetch(url + '.part' + i);
       if (!r.ok) throw new Error('Falha ao baixar a IA (parte ' + i + ')');
       const rd = r.body.getReader(), chunks = [];
@@ -47,7 +51,7 @@ env.customCache = {
 let asr = null;
 async function load() {
   if (asr) return asr;
-  asr = await pipeline('automatic-speech-recognition', 'whisper-base', {
+  asr = await pipeline('automatic-speech-recognition', M.pasta, {
     dtype: { encoder_model: 'q8', decoder_model_merged: 'q8' },
     device: 'wasm',
     progress_callback: p => {
@@ -60,6 +64,7 @@ async function load() {
 self.onmessage = async e => {
   const m = e.data;
   if (m.type !== 'run') return;
+  M = MODELOS[m.modelo] || MODELOS.base;
   try {
     postMessage({ type: 'stage', stage: 'load' });
     const run = await load();
