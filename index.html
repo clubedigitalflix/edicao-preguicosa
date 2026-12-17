@@ -53,6 +53,14 @@
   .musRow{display:flex;gap:6px}
   .musRow .pick{flex:1;text-align:left}
   .musRow .pick.on{border-color:var(--acc);color:var(--acc)}
+  #fineBox{margin-top:10px;padding:10px;border:1px solid #ffd400;border-radius:12px;background:#12151b}
+  .fineHead{display:flex;justify-content:space-between;align-items:center}
+  .fineHead button{padding:4px 10px}
+  .fineGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+  .fineLbl{font-size:12px;color:var(--mut);margin-bottom:4px}
+  .fineLbl span{color:var(--txt)}
+  .fineCv{width:100%;height:84px;display:block;border-radius:8px;background:#000;touch-action:none;cursor:ew-resize}
+  .fineBtn{width:100%;margin-top:6px;font-size:13px;padding:8px 4px}
   #capList{display:flex;flex-direction:column;gap:6px;margin-top:8px}
   .capRow{display:flex;align-items:center;gap:8px}
   .capRow small{color:var(--mut);font-size:11px;min-width:34px;text-align:right}
@@ -107,7 +115,7 @@
 </style>
 </head>
 <body>
-<header>Edição <span>Preguiçosa</span><small id="ver">V22</small></header>
+<header>Edição <span>Preguiçosa</span><small id="ver">V23</small></header>
 <main>
   <section class="card" id="startCard">
     <label id="pick">
@@ -145,6 +153,15 @@
       <div id="stats"></div>
       <div id="tlWrap" style="margin-top:8px"><canvas id="tl"></canvas></div>
       <div class="tlzoom"><span>🔍</span><input type="range" id="tlZoom" min="1" max="12" step="0.5" value="1" aria-label="Tamanho da linha do tempo"><b id="tlZoomLbl">1x</b></div>
+      <div id="fineBox" class="hidden">
+        <div class="fineHead"><b>Ajuste fino do corte</b><button id="fineClose" aria-label="Fechar ajuste fino">✕</button></div>
+        <div class="hint" style="margin-top:2px">Arraste a linha amarela para a esquerda ou direita. O claro fica no vídeo.</div>
+        <div class="fineGrid">
+          <div><div class="fineLbl">Início <span id="fineSLbl"></span></div><canvas id="fineS" class="fineCv"></canvas><button id="fineHearS" class="fineBtn">▶ Ouvir início</button></div>
+          <div><div class="fineLbl">Fim <span id="fineELbl"></span></div><canvas id="fineE" class="fineCv"></canvas><button id="fineHearE" class="fineBtn">▶ Ouvir fim</button></div>
+        </div>
+        <button id="fineApply" class="pri" style="width:100%;margin-top:8px" disabled>✓ Aplicar ajuste</button>
+      </div>
       <div class="row" style="margin-top:8px"><button id="selBtn" style="flex:1">▶ Ouvir trecho selecionado</button></div>
       <div class="row" style="margin-top:8px"><button id="cutHere" style="flex:1">✂ Cortar este trecho</button><button id="undoCut" disabled>Desfazer</button></div>
       <div class="row" style="margin-top:8px"><button id="addHere" style="flex:1">+ Título neste ponto</button></div>
@@ -416,7 +433,7 @@ async function loadFile(f){
   }
   work(0.92, 'Montando a edição (cortes e zoom)…');
   await new Promise(r => setTimeout(r, 30));
-  titles = []; cursor = 0; manual = []; angles = []; capReset();
+  titles = []; cursor = 0; manual = []; angles = []; capReset(); fineHide();
   compute();
   paintCap();
   work(1, 'Pronto!'); busyMark(null);
@@ -928,7 +945,75 @@ tl.addEventListener('click', async e => {
   const t = clamp((e.clientX - r.left)/r.width, 0, 1)*duration;
   await stopPlayback();   // se algo estiver tocando, para e seleciona o novo ponto
   showStill(t);
+  const rg = regionAt(t);
+  if(rg.kept) fineOpen(rg); else fineHide();
 });
+// ===== Ajuste fino do corte =====
+// Tocou num trecho das ondas: abre o começo e o fim dele ampliados (3 s cada) para arrastar a borda.
+const FINE_WIN = 1.5;
+let fine = null;
+function fineHide(){ fine = null; $('fineBox').classList.add('hidden'); }
+function fineOpen(r){
+  fine = {s0: r.s, e0: r.e, s: r.s, e: r.e};
+  $('fineBox').classList.remove('hidden');
+  $('fineApply').disabled = true;
+  fineDraw();
+}
+function fineDraw(){
+  if(!fine) return;
+  const fe = fineEnv();
+  [['fineS', 's', fine.s0], ['fineE', 'e', fine.e0]].forEach(([id, key, c0]) => {
+    const cvx = $(id), d = window.devicePixelRatio || 1, W = cvx.width = Math.round(cvx.clientWidth*d), H = cvx.height = Math.round(cvx.clientHeight*d);
+    const g = cvx.getContext('2d'), a = c0 - FINE_WIN, span = 2*FINE_WIN, X = t => (t - a)/span*W;
+    g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+    // parte que fica no vídeo (clara)
+    const lo = key === 's' ? fine.s : Math.max(a, fine.s), hi = key === 's' ? Math.min(a + span, fine.e) : fine.e;
+    g.fillStyle = '#2a303c'; g.fillRect(X(lo), 0, X(hi) - X(lo), H);
+    if(fe){
+      const {e, step} = fe;
+      for(let x = 0; x < W; x++){
+        const t = a + x/W*span, i = Math.floor(t/step); if(i < 0 || i >= e.length) continue;
+        const h = clamp((e[i] + 60)/50, 0, 1)*H*0.92, on = t >= lo && t <= hi;
+        g.fillStyle = on ? '#b8c0cc' : '#555b66'; g.fillRect(x, (H - h)/2, 1, Math.max(1, h));
+      }
+    }
+    // borda original (tracejada) e borda nova (amarela, com "pegador")
+    g.strokeStyle = 'rgba(255,255,255,.35)'; g.setLineDash([4*d, 4*d]); g.lineWidth = d; g.beginPath(); g.moveTo(X(c0), 0); g.lineTo(X(c0), H); g.stroke(); g.setLineDash([]);
+    const xn = X(fine[key]);
+    g.fillStyle = '#ffd400'; g.fillRect(xn - 1.5*d, 0, 3*d, H);
+    g.beginPath(); g.arc(xn, H/2, 7*d, 0, 7); g.fill();
+  });
+  $('fineSLbl').textContent = fine.s.toFixed(2) + 's'; $('fineELbl').textContent = fine.e.toFixed(2) + 's';
+  $('fineApply').disabled = Math.abs(fine.s - fine.s0) < 0.005 && Math.abs(fine.e - fine.e0) < 0.005;
+}
+[['fineS', 's'], ['fineE', 'e']].forEach(([id, key]) => {
+  const cvx = $(id); let down = false;
+  const move = ev => {
+    if(!fine) return;
+    const r = cvx.getBoundingClientRect(), c0 = key === 's' ? fine.s0 : fine.e0;
+    let t = c0 - FINE_WIN + clamp((ev.clientX - r.left)/r.width, 0, 1)*2*FINE_WIN;
+    t = Math.round(clamp(t, 0, duration)*100)/100;
+    if(key === 's') fine.s = Math.min(t, fine.e - 0.2); else fine.e = Math.max(t, fine.s + 0.2);
+    fineDraw();
+  };
+  cvx.addEventListener('pointerdown', ev => { if(!fine || exporting) return; down = true; cvx.setPointerCapture(ev.pointerId); if(running) stopPlayback(); move(ev); });
+  cvx.addEventListener('pointermove', ev => { if(down) move(ev); });
+  cvx.addEventListener('pointerup', () => { down = false; });
+  cvx.addEventListener('pointercancel', () => { down = false; });
+});
+$('fineHearS').onclick = () => { if(fine) playRaw($('fineHearS'), fine.s, Math.min(fine.e, fine.s + 2.5), true, '▶ Ouvir início'); };
+$('fineHearE').onclick = () => { if(fine) playRaw($('fineHearE'), Math.max(fine.s, fine.e - 2.5), fine.e, true, '▶ Ouvir fim'); };
+$('fineClose').onclick = () => fineHide();
+$('fineApply').onclick = async () => {
+  if(!fine || exporting) return;
+  await stopPlayback();
+  const {s0, e0, s, e} = fine, grp = Date.now();   // um "Desfazer" desfaz o ajuste inteiro
+  if(s < s0) manual.push({s, e: s0, keep: true, grp}); else if(s > s0) manual.push({s: s0, e: s, keep: false, grp});
+  if(e > e0) manual.push({s: e0, e, keep: true, grp}); else if(e < e0) manual.push({s: e, e: e0, keep: false, grp});
+  compute();
+  const mid = (s + e)/2; await showStill(mid);
+  const rg = regionAt(mid); if(rg.kept) fineOpen(rg); else fineHide();
+};
 // para a prévia/trecho que estiver tocando (nunca a exportação) e espera terminar
 let exporting = false, interrupted = false;
 async function stopPlayback(){
@@ -939,7 +1024,7 @@ async function stopPlayback(){
 $('addHere').onclick = () => addTitle(snapSrc(cursor));
 // tocou em outro ajuste com o vídeo tocando: para o play sozinho e já aplica o que você tocou
 // (os botões Ouvir, a linha do tempo, cortar/desfazer e os títulos têm o próprio jeito de lidar com isso)
-const KEEP_PLAYING = '[data-a=play], #playBtn, #expBtn, #selBtn, #cutHere, #undoCut, #addHere, [data-a=add], .tbox, #tl, #capText, #capList';
+const KEEP_PLAYING = '[data-a=play], #playBtn, #expBtn, #selBtn, #fineBox, #cutHere, #undoCut, #addHere, [data-a=add], .tbox, #tl, #capText, #capList';
 document.addEventListener('click', async e => {
   if(!running || exporting) return;
   const el = e.target.closest('button, input, label'); if(!el || el.closest(KEEP_PLAYING)) return;
@@ -973,7 +1058,11 @@ $('cutHere').onclick = async () => {
   manual.push({s:r.s, e:r.e, keep:!r.kept});
   compute(); showStill(cursor);
 };
-$('undoCut').onclick = async () => { if(exporting || !manual.length) return; await stopPlayback(); manual.pop(); compute(); showStill(cursor); };
+$('undoCut').onclick = async () => {
+  if(exporting || !manual.length) return; await stopPlayback();
+  const g = manual[manual.length - 1].grp; do { manual.pop(); } while(g && manual.length && manual[manual.length - 1].grp === g);
+  compute(); showStill(cursor); if(fine){ const rg = regionAt(cursor); if(rg.kept) fineOpen(rg); else fineHide(); }
+};
 
 // ---------- titles UI ----------
 function addTitle(src){
@@ -1064,7 +1153,15 @@ function renderUI(){
 
 // ===== Música de fundo =====
 // Músicas que vêm com o app: só faixas CC0 (domínio público), que podem ser usadas em qualquer vídeo, até comercial.
-const MUSICAS = [];
+const MUSICAS = [   // HoliznaCC0, CC0 1.0 (detalhes em musicas/LICENCA.md)
+  {id: 'walking-away', nome: 'Seguindo em frente', estilo: 'motivacional', arquivo: 'musicas/walking-away.m4a'},
+  {id: 'bubbles', nome: 'Bolhas', estilo: 'animada e leve', arquivo: 'musicas/bubbles.m4a'},
+  {id: 'projector-screen', nome: 'Telão', estilo: 'alegre', arquivo: 'musicas/projector-screen.m4a'},
+  {id: 'doodles', nome: 'Rabiscos', estilo: 'divertida', arquivo: 'musicas/doodles.m4a'},
+  {id: 'tranquil-mindscape', nome: 'Mente tranquila', estilo: 'alegre e calma', arquivo: 'musicas/tranquil-mindscape.m4a'},
+  {id: 'one-good-day', nome: 'Um dia bom', estilo: 'tranquila', arquivo: 'musicas/one-good-day.m4a'},
+  {id: 'tokyo-sunset', nome: 'Pôr do sol', estilo: 'suave', arquivo: 'musicas/tokyo-sunset.m4a'},
+];
 let musBuf = null, musName = '', musPrev = null;
 const musOn = () => S.mus === 'sim' && !!musBuf;
 async function musDecode(arrayBuf){
@@ -2075,14 +2172,15 @@ async function playRange(key, from, to){
   if(!interrupted) showStill(from);
 }
 // toca o trecho selecionado na linha do tempo como está no vídeo original (serve também para ouvir o que foi cortado)
-async function playRaw(btn, from, to, kept){
+async function playRaw(btn, from, to, kept, label){
   if(exporting) return;
   if(running){ const same = btn.textContent.startsWith('■'); await stopPlayback(); if(same) return; }
   interrupted = false;
+  const lbl = label || '▶ Ouvir trecho selecionado';
   btn.textContent = '■ Parar';
   try { await playPieces([{s: from, e: to, k: segAt(from), o0: kept ? srcToOut(from) : -1}], false); }
-  finally { btn.textContent = '▶ Ouvir trecho selecionado'; }
-  if(!interrupted) showStill(from);
+  finally { btn.textContent = lbl; }
+  if(!interrupted && !label) showStill(from);
 }
 $('selBtn').onclick = () => { const r = regionAt(cursor); playRaw($('selBtn'), r.s, r.e, r.kept); };
 $('readyPlay').onclick = () => { if(exporting) return; $('viewCard').scrollIntoView({block: 'start', behavior: 'smooth'}); if(!running) $('playBtn').click(); };
