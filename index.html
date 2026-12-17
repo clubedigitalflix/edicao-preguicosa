@@ -115,7 +115,7 @@
 </style>
 </head>
 <body>
-<header>Edição <span>Preguiçosa</span><small id="ver">V24</small></header>
+<header>Edição <span>Preguiçosa</span><small id="ver">V25</small></header>
 <main>
   <section class="card" id="startCard">
     <label id="pick">
@@ -1155,14 +1155,15 @@ function renderUI(){
 
 // ===== Música de fundo =====
 // Músicas que vêm com o app: só faixas CC0 (domínio público), que podem ser usadas em qualquer vídeo, até comercial.
-const MUSICAS = [   // HoliznaCC0, CC0 1.0 (detalhes em musicas/LICENCA.md)
-  {id: 'walking-away', nome: 'Seguindo em frente', estilo: 'motivacional', arquivo: 'musicas/walking-away.mp3'},
-  {id: 'bubbles', nome: 'Bolhas', estilo: 'animada e leve', arquivo: 'musicas/bubbles.mp3'},
-  {id: 'projector-screen', nome: 'Telão', estilo: 'alegre', arquivo: 'musicas/projector-screen.mp3'},
-  {id: 'doodles', nome: 'Rabiscos', estilo: 'divertida', arquivo: 'musicas/doodles.mp3'},
-  {id: 'tranquil-mindscape', nome: 'Mente tranquila', estilo: 'alegre e calma', arquivo: 'musicas/tranquil-mindscape.mp3'},
-  {id: 'one-good-day', nome: 'Um dia bom', estilo: 'tranquila', arquivo: 'musicas/one-good-day.mp3'},
-  {id: 'tokyo-sunset', nome: 'Pôr do sol', estilo: 'suave', arquivo: 'musicas/tokyo-sunset.mp3'},
+const MUSICAS = [   // músicas próprias do app, criadas no Suno (detalhes em musicas/LICENCA.md)
+  {id: 'good-vibes-only', nome: 'Good Vibes Only', estilo: 'alegre', arquivo: 'musicas/good-vibes-only.mp3'},
+  {id: 'good-vibes-only-2', nome: 'Good Vibes Only 2', estilo: 'alegre', arquivo: 'musicas/good-vibes-only-1.mp3'},
+  {id: 'rise-with-the-beat', nome: 'Rise with the Beat', estilo: 'motivacional', arquivo: 'musicas/rise-with-the-beat.mp3'},
+  {id: 'vlog-groove', nome: 'Vlog Groove', estilo: 'vlog', arquivo: 'musicas/vlog-groove.mp3'},
+  {id: 'funky-groove-machine', nome: 'Funky Groove Machine', estilo: 'animada', arquivo: 'musicas/funky-groove-machine.mp3'},
+  {id: 'futuristic-groove', nome: 'Futuristic Groove', estilo: 'moderna', arquivo: 'musicas/futuristic-groove.mp3'},
+  {id: 'groovy-morning-lo-fi', nome: 'Groovy Morning', estilo: 'lo-fi, calma', arquivo: 'musicas/groovy-morning-lo-fi.mp3'},
+  {id: 'focus-flow', nome: 'Focus Flow', estilo: 'foco', arquivo: 'musicas/focus-flow.mp3'},
 ];
 let musBuf = null, musName = '', musPrev = null;
 const musOn = () => S.mus === 'sim' && !!musBuf;
