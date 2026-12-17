@@ -77,6 +77,7 @@
   .styles{display:grid;grid-template-columns:1fr 1fr;gap:6px}
   .styles button{padding:12px 6px;font-weight:900;text-transform:uppercase;font-size:13px}
   .styles button.on{outline:2px solid var(--acc)}
+  body.typing #bar{display:none!important}
   #bar{position:fixed;left:0;right:0;bottom:0;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:rgba(15,17,21,.96);border-top:1px solid var(--line);display:none}
   #bar .in{max-width:560px;margin:0 auto;display:flex;gap:8px}
   #bar button{flex:1;padding:14px}
@@ -95,7 +96,7 @@
 </style>
 </head>
 <body>
-<header>Edição <span>Preguiçosa</span><small id="ver">V13</small></header>
+<header>Edição <span>Preguiçosa</span><small id="ver">V14</small></header>
 <main>
   <section class="card" id="startCard">
     <label id="pick">
@@ -111,7 +112,7 @@
     <div id="workPct">0%</div>
     <div class="hint" id="workMsg" style="text-align:center">Abrindo o vídeo…</div>
     <button class="pri hidden" id="workTap" style="width:100%;margin-top:12px">▶ Toque aqui para continuar</button>
-    <div class="hint" style="text-align:center;margin-top:10px">Deixe esta tela aberta. Tudo é feito no seu aparelho.</div>
+    <div class="hint" style="text-align:center;margin-top:10px"><b>Não precisa fazer nada:</b> o app já está cortando e editando o vídeo sozinho. Quando terminar, ele mostra o vídeo pronto.<br>Deixe esta tela aberta. Tudo é feito no seu aparelho.</div>
   </section>
 
   <div id="editor" class="hidden">
@@ -275,6 +276,9 @@ $('file').addEventListener('change', async e => {
   await loadFile(f);
   e.target.value = '';
 });
+// enquanto digita (título, legenda), esconde a barra "Exportar vídeo" para não cobrir o campo
+document.addEventListener('focusin', e => { if(e.target.matches('input[type=text], textarea, input:not([type])')){ document.body.classList.add('typing'); setTimeout(() => e.target.scrollIntoView({block: 'center', behavior: 'smooth'}), 300); } });
+document.addEventListener('focusout', () => setTimeout(() => { const a = document.activeElement; if(!a || !a.matches('input[type=text], textarea, input:not([type])')) document.body.classList.remove('typing'); }, 50));
 $('newBtn').onclick = () => { stopFlag = true; $('file').click(); };
 
 // prévia em resolução menor (mais leve no celular); exportação em resolução cheia
@@ -541,7 +545,7 @@ function compute(){
     const sorted = Float32Array.from(db).sort();
     const pct = p => sorted[Math.floor(clamp(p,0,1)*(sorted.length-1))];
     const floor = pct(0.05), peak = pct(0.995);
-    const off = {suave:-4, medio:0, forte:4}[S.cut] || 0;
+    const off = {suave:-4, medio:0, forte:2}[S.cut] || 0;
     let thr = (peak - floor < 12) ? floor + 6 : otsu(db, floor, peak);
     thr = clamp(thr + off, floor + 6, peak - 3);
     speechThr = thr;
@@ -571,7 +575,8 @@ function compute(){
     regs = regs.filter(r => r.e - r.s >= 0.18 && r.pk >= thr + 4 && (!vo || (r.vt >= need[0] && r.mrun >= need[1] && r.mov >= 0.3)))
                .map(r => vo ? [Math.max(r.s, r.fv - 0.15), Math.min(r.e, r.lv + 0.2)] : [r.s, r.e]);
     // pad & merge gaps shorter than allowed pause
-    const PRE = 0.06, POST = 0.10, maxPause = +S.pause;
+    // folga antes e depois da fala: o corte não fica "seco" no meio da frase
+    const [PRE, POST] = {suave:[0.12, 0.25], medio:[0.10, 0.18], forte:[0.08, 0.15]}[S.cut] || [0.10, 0.18], maxPause = +S.pause;
     for(const r of regs){
       const s = clamp(r[0]-PRE, 0, duration), e = clamp(r[1]+POST, 0, duration);
       const last = segs[segs.length-1];
@@ -681,7 +686,8 @@ function draw(srcT, outT, k){
   const sw = vw/z, sh = vh/z;
   const sx = clamp(vw*0.5 - sw/2, 0, vw - sw), sy = clamp(vh*0.42 - sh/2, 0, vh - sh);
   ctx.fillStyle = '#000'; ctx.fillRect(0,0,W,H);
-  try { ctx.drawImage(img, sx, sy, sw, sh, 0, 0, W, H); } catch(e){}
+  // desenha o quadro inteiro ampliado e deixa a borda da tela cortar (o iPhone ignora o recorte de quadros do decodificador)
+  try { const k = W/sw; ctx.drawImage(img, -sx*k, -sy*(H/sh), vw*k, vh*(H/sh)); } catch(e){}
   if(logoImg){
     const lw = W*S.lsize/100, lh = lw*logoImg.height/logoImg.width, m = W*0.04;
     const x = S.lpos[1] === 'l' ? m : W - m - lw, y = S.lpos[0] === 't' ? m : H - m - lh;
@@ -1300,9 +1306,41 @@ async function openTrack(file){
   if(!sup.supported) throw new NoFast('não decodifica ' + vt.codec);
   return {file, samples, cfg, shift, ts: vt.timescale, w: vt.video.width, h: vt.video.height};
 }
+// O iPhone às vezes não entrega a "receita" do vídeo (avcC) junto com os quadros, e o MP4 falha.
+// Então o encoder grava no formato "Annex B" (com SPS/PPS dentro dos quadros) e o app monta a receita sozinho.
+function avcSink(mux, W, H, codec){
+  let desc = null;
+  const nals = d => {   // separa as unidades NAL (00 00 01 / 00 00 00 01)
+    const out = []; let i = 0, st = -1;
+    while(i + 2 < d.length){
+      if(d[i] === 0 && d[i+1] === 0 && (d[i+2] === 1 || (d[i+2] === 0 && d[i+3] === 1))){
+        if(st >= 0) out.push(d.subarray(st, i));
+        i += d[i+2] === 1 ? 3 : 4; st = i;
+      } else i++;
+    }
+    if(st >= 0) out.push(d.subarray(st));
+    return out.map(n => { let e = n.length; while(e > 0 && n[e-1] === 0) e--; return n.subarray(0, e); }).filter(n => n.length);
+  };
+  return (chunk, meta) => {
+    const d = new Uint8Array(chunk.byteLength); chunk.copyTo(d);
+    const list = nals(d);
+    const sps = list.find(n => (n[0] & 31) === 7), pps = list.find(n => (n[0] & 31) === 8);
+    if(!desc && sps && pps){
+      desc = new Uint8Array([1, sps[1], sps[2], sps[3], 0xFF, 0xE1, sps.length >> 8, sps.length & 255, ...sps, 1, pps.length >> 8, pps.length & 255, ...pps]);
+    }
+    const body = list.filter(n => { const t = n[0] & 31; return t !== 7 && t !== 8 && t !== 9; });
+    let len = 0; body.forEach(n => len += 4 + n.length);
+    const out = new Uint8Array(len); let o = 0;
+    for(const n of body){ out[o] = n.length >>> 24; out[o+1] = (n.length >> 16) & 255; out[o+2] = (n.length >> 8) & 255; out[o+3] = n.length & 255; out.set(n, o + 4); o += 4 + n.length; }
+    if(!desc) return;   // ainda sem receita: o primeiro quadro é sempre chave e traz SPS/PPS
+    const hx = x => x.toString(16).padStart(2, '0');
+    mux.addVideoChunkRaw(out, chunk.type, chunk.timestamp, chunk.duration || Math.round(1e6/30),
+      {decoderConfig: {codec: 'avc1.' + hx(desc[1]) + hx(desc[2]) + hx(desc[3]), codedWidth: W, codedHeight: H, description: desc}});
+  };
+}
 async function pickVideoEnc(w, h){
   for(const codec of ['avc1.640028', 'avc1.4d0028', 'avc1.42e028', 'avc1.640033']){
-    const c = {codec, width: w, height: h, bitrate: 7e6, framerate: 30, avc: {format: 'avc'}};
+    const c = {codec, width: w, height: h, bitrate: 7e6, framerate: 30, avc: {format: 'annexb'}};
     const s = await VideoEncoder.isConfigSupported(c).catch(() => ({supported: false}));
     if(s.supported) return c;
   }
@@ -1338,7 +1376,7 @@ async function exportFast(pieces){
     video: {codec: 'avc', width: W, height: H, frameRate: FPS},
     audio: {codec: 'aac', numberOfChannels: 2, sampleRate: 48000}});
   let fail = null;
-  const venc = new VideoEncoder({output: (c, m) => mux.addVideoChunk(c, m), error: e => fail = e});
+  const venc = new VideoEncoder({output: avcSink(mux, W, H), error: e => fail = e});
   venc.configure(vCfg);
   // o som vai com a "receita" escrita pelo próprio app (AAC-LC, 48 kHz, estéreo): a que alguns iPhones
   // entregam não é aceita pelo app Fotos e o vídeo fica mudo. Também tira o cabeçalho ADTS, se vier.
@@ -1459,7 +1497,7 @@ async function makeProxy(onProg){
   const target = new Mp4Muxer.ArrayBufferTarget();
   const mux = new Mp4Muxer.Muxer({target, fastStart: 'in-memory', firstTimestampBehavior: 'strict', video: {codec: 'avc', width: W, height: H, frameRate: 30}});
   let fail = null, nOut = 0, lastTs = -1e9, first = true;
-  const enc = new VideoEncoder({output: (c, m) => mux.addVideoChunk(c, m), error: e => fail = e});
+  const enc = new VideoEncoder({output: avcSink(mux, W, H), error: e => fail = e});
   enc.configure(cfg);
   const dec = new VideoDecoder({output: f => {
     try {
