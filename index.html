@@ -49,6 +49,10 @@
   .tbox{flex-basis:100%;margin-top:8px;padding:8px;border:1px solid var(--line);border-radius:10px;background:#12151b}
   .tbox .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:13px;color:var(--mut)}
   .tbox .top button{padding:5px 9px;font-size:13px}
+  #musList{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+  .musRow{display:flex;gap:6px}
+  .musRow .pick{flex:1;text-align:left}
+  .musRow .pick.on{border-color:var(--acc);color:var(--acc)}
   #capList{display:flex;flex-direction:column;gap:6px;margin-top:8px}
   .capRow{display:flex;align-items:center;gap:8px}
   .capRow small{color:var(--mut);font-size:11px;min-width:34px;text-align:right}
@@ -92,6 +96,7 @@
   #status{font-size:13px;color:var(--mut);margin-top:8px;min-height:18px}
   #result video{width:100%;max-height:60vh;border-radius:10px;background:#000}
   .hidden{display:none!important}
+  #lazyLine{min-height:44px;margin:14px 0 4px;text-align:center;font-size:15px;font-style:italic;color:var(--acc);transition:opacity .5s}
   #workBar{height:14px;background:#2a2f3a;border-radius:8px;overflow:hidden;margin:14px 0 6px}
   #workBar i{display:block;height:100%;width:0;background:var(--acc);transition:width .3s}
   #workPct{text-align:center;font-size:28px;font-weight:900}
@@ -102,7 +107,7 @@
 </style>
 </head>
 <body>
-<header>Edição <span>Preguiçosa</span><small id="ver">V21</small></header>
+<header>Edição <span>Preguiçosa</span><small id="ver">V22</small></header>
 <main>
   <section class="card" id="startCard">
     <label id="pick">
@@ -118,6 +123,7 @@
     <div id="workPct">0%</div>
     <div class="hint" id="workMsg" style="text-align:center">Abrindo o vídeo…</div>
     <button class="pri hidden" id="workTap" style="width:100%;margin-top:12px">▶ Toque aqui para continuar</button>
+    <div id="lazyLine" aria-live="polite"></div>
     <div class="hint" style="text-align:center;margin-top:10px"><b>Não precisa fazer nada:</b> o app já está cortando e editando o vídeo sozinho. Quando terminar, ele mostra o vídeo pronto.<br>Deixe esta tela aberta. Tudo é feito no seu aparelho.</div>
   </section>
 
@@ -208,6 +214,19 @@
       </div>
     </section>
 
+    <section class="card" id="musCard">
+      <h2>Música de fundo</h2>
+      <div class="seg" id="musSeg"><button data-v="nao">Sem música</button><button data-v="sim">Com música</button></div>
+      <div id="musBody" class="hidden">
+        <div id="musList"></div>
+        <label class="btn" style="display:block;text-align:center;margin-top:8px">🎵 Usar música do meu celular<input type="file" id="musFile" accept="audio/*" hidden></label>
+        <div class="hint" id="musInfo"></div>
+        <label class="f">Volume da música: <b id="musVolLbl"></b></label>
+        <input type="range" id="musVol" min="2" max="40" step="1">
+        <div class="hint">Começa baixinha (10%) para não atrapalhar a sua voz. Entra e sai suave no começo e no fim do vídeo.</div>
+      </div>
+    </section>
+
     <section class="card hidden" id="result">
       <h2>Vídeo pronto</h2>
       <video id="outVid" controls playsinline></video>
@@ -243,7 +262,7 @@ const TITLE_DUR = 4;   // segundos padrão do título (você ajusta em cada um c
 const HOP = 0.01;
 
 // ---------- settings (persisted) ----------
-const DEF = {v:6, speed:'1', cut:'medio', pause:0.5, zoom:'medio', style:'faixa', tsize:'medio', cap:'nao', capsize:'medio', cappos:'baixo', tpos:'topo', lpos:'tr', lsize:18, logo:null};
+const DEF = {v:6, mus:'nao', musId:'', mvol:10, speed:'1', cut:'medio', pause:0.5, zoom:'medio', style:'faixa', tsize:'medio', cap:'nao', capsize:'medio', cappos:'baixo', tpos:'topo', lpos:'tr', lsize:18, logo:null};
 let S = Object.assign({}, DEF);
 try { Object.assign(S, JSON.parse(localStorage.getItem('ei-settings') || '{}')); } catch(e){}
 if(![2,3,4,5,6].includes(S.v)){ S.cut = 'medio'; S.pause = 0.25; }
@@ -300,11 +319,32 @@ function setRes(max, w0, h0){
 const busyMark = v => { try { v ? sessionStorage.setItem('ei-busy', v) : sessionStorage.removeItem('ei-busy'); } catch(e){} };
 // desiste de uma etapa que travou (alguns iPhones nunca respondem ao ler o áudio)
 const withTimeout = (pr, ms, what) => new Promise((res, rej) => { const t = setTimeout(() => rej(new Error(what + ' travou (' + Math.round(ms/1000) + ' s)')), ms); pr.then(v => { clearTimeout(t); res(v); }, e => { clearTimeout(t); rej(e); }); });
+// frases preguiçosas enquanto o vídeo é editado (50, em ordem sorteada, sem repetir)
+const FRASES = ["Não é que você é preguiçoso. Você só quer evitar a fadiga.", "Trabalhar duro é bom. Deixar o app trabalhar por você é melhor.", "Pode se encostar. A gente avisa quando terminar.", "Preguiça não: é eficiência no modo economia de energia.", "Quem edita com preguiça sobra tempo para gravar mais.", "Respira fundo. O trabalho pesado é com a gente.", "Você não está enrolando. Está deixando a tecnologia brilhar.", "Os grandes gênios também tiravam um cochilo de vez em quando.", "Hoje o seu único trabalho é esperar. E você está indo muito bem.", "Editar vídeo cansa. Por isso a gente edita por você.", "Preguiçoso é quem não usa a ferramenta certa.", "Sentar e esperar também é uma forma de produtividade.", "Enquanto você descansa, os silêncios estão indo embora.", "Menos cliques, mais café.", "A preguiça foi a mãe de muitas invenções. Esta é uma delas.", "Se dá para fazer sozinho, por que você faria?", "Seu dedo agradece por não ter que cortar nada.", "Relaxa: quem está suando aqui é o processador.", "Ser preguiçoso com estratégia tem outro nome: ser esperto.", "O controle remoto foi inventado por alguém como você.", "Aproveite: é o intervalo mais merecido do dia.", "Esforço mínimo, vídeo máximo.", "Você já fez a parte difícil: gravou. O resto é com a gente.", "Uma pausa agora é um vídeo pronto daqui a pouco.", "Quem descansa também conquista.", "Cortar silêncio na mão? Nem pensar.", "Você não está parado. Está aguardando com estilo.", "Trabalhe menos, poste mais.", "A melhor edição é aquela que você nem precisou fazer.", "Fique à vontade. Pode até esticar as pernas.", "O sofá também faz parte do processo criativo.", "Preguiça bem usada vira tempo livre.", "Os robôs trabalham. Você só aprova.", "Ninguém precisa saber que foi tão fácil.", "Enquanto isso, que tal um copo d'água?", "Seu vídeo está ficando pronto sem você mexer um dedo.", "Fazer mais com menos: esse é o lema da casa.", "A pressa é inimiga da perfeição. A preguiça, nem tanto.", "Descansar não é perder tempo. É recarregar.", "Você tem coisas mais importantes a fazer. Tipo nada.", "Deixe que os segundos trabalhem por você.", "Edição preguiçosa: porque a vida já dá trabalho demais.", "Se cansar fosse bom, ninguém inventava atalho.", "Os silêncios estão sendo despejados. Pode assistir de camarote.", "Calma, sem esforço não quer dizer sem resultado.", "A gente corta, você curte.", "Inteligente é quem descobre o jeito mais fácil.", "Mais tempo para você, menos tempo editando.", "O bom preguiçoso sempre acha o caminho mais curto.", "Fica tranquilo. Já, já o seu vídeo aparece."];
+let lazyTimer = null, lazyBag = [];
+function lazyStart(){
+  const el = $('lazyLine');
+  const next = () => {
+    if(!lazyBag.length){ lazyBag = FRASES.slice(); for(let i = lazyBag.length - 1; i > 0; i--){ const j = Math.floor(Math.random()*(i + 1)); [lazyBag[i], lazyBag[j]] = [lazyBag[j], lazyBag[i]]; } }
+    el.style.opacity = 0;
+    setTimeout(() => { el.textContent = '“' + lazyBag.pop() + '”'; el.style.opacity = 1; }, 450);
+  };
+  clearInterval(lazyTimer); next(); lazyTimer = setInterval(next, 5000);
+}
+function lazyStop(){ clearInterval(lazyTimer); lazyTimer = null; }
 let workP = 0, workTimer = null;
+// a barra mostra o TEMPO de verdade: cada etapa ocupa a parte da barra que ela costuma demorar
+// (abrir e ler o áudio é rápido; deixar a prévia leve é a parte mais longa)
+const WORK_MAP = [[0, 0], [0.1, 0.04], [0.4, 0.20], [0.9, 0.33], [0.98, 0.97], [1, 1]];
+function workShow(p){
+  for(let i = 1; i < WORK_MAP.length; i++){ const [a, x] = WORK_MAP[i-1], [b, y] = WORK_MAP[i]; if(p <= b) return x + (y - x)*(p - a)/(b - a); }
+  return 1;
+}
 function work(p, msg){
   workP = Math.max(workP, p);
-  $('workBar').firstElementChild.style.width = (workP*100).toFixed(1) + '%';
-  $('workPct').textContent = Math.round(workP*100) + '%';
+  const v = workShow(workP);
+  $('workBar').firstElementChild.style.width = (v*100).toFixed(1) + '%';
+  $('workPct').textContent = Math.round(v*100) + '%';
   if(msg) $('workMsg').textContent = msg;
 }
 // enquanto o aparelho lê o áudio (sem como medir), a barra anda devagar até o limite
@@ -316,11 +356,11 @@ async function loadFile(f){
   $('result').classList.add('hidden');
   $('startCard').classList.add('hidden'); $('editor').classList.add('hidden'); $('bar').style.display = 'none';
   busyMark('load');
-  $('workCard').classList.remove('hidden'); workP = 0; work(0.02, 'Abrindo o vídeo…'); creep(0.08);
-  const fail = msg => { busyMark(null); clearInterval(workTimer); $('workCard').classList.add('hidden'); $('startCard').classList.remove('hidden'); st.textContent = msg; };
+  $('workCard').classList.remove('hidden'); workP = 0; work(0.02, 'Abrindo o vídeo…'); creep(0.08); lazyStart();
+  const fail = msg => { busyMark(null); clearInterval(workTimer); lazyStop(); $('workCard').classList.add('hidden'); $('startCard').classList.remove('hidden'); st.textContent = msg; };
   if(fileURL) URL.revokeObjectURL(fileURL);
   if(proxyURL){ URL.revokeObjectURL(proxyURL); proxyURL = null; }
-  pxChunks = null; pxCfg = null; pxFailed = false;
+  pxChunks = null; pxCfg = null; pxFailed = 0; stillClose();
   fileURL = URL.createObjectURL(f);
   useV(0); vids.forEach(v => { v.muted = true; v.src = fileURL; });
   try {
@@ -387,7 +427,7 @@ async function loadFile(f){
     : segs.length > 1 ? `Tirei ${red.toFixed(1).replace('.', ',')} s de pausas e barulhos (${segs.length - 1} cortes). O vídeo ficou com ${fmt(outDur)}.` : 'Não encontrei pausas longas para cortar.';
   if(big) $('readyMsg').textContent += ' Este vídeo está em 4K, que é bem pesado para o celular. Se travar, grave em 1080p (no iPhone: Ajustes › Câmera › Gravar Vídeo › 1080p a 30 qps).';
   await new Promise(r => setTimeout(r, 350));
-  $('workCard').classList.add('hidden');
+  $('workCard').classList.add('hidden'); lazyStop();
   $('editor').classList.remove('hidden');
   $('bar').style.display = 'block';
   window.scrollTo(0, 0);
@@ -812,7 +852,7 @@ async function showStill(t){
   if(running) return;
   cursor = t;
   let fr = null;
-  if(pxChunks && !pxFailed){ try { fr = await withTimeout(stillFrame(t), 2000, 'imagem'); } catch(e){ fr = null; } if(running || cursor !== t){ if(fr) fr.close(); return; } }
+  if(pxChunks && pxFailed < 3){ try { fr = await withTimeout(stillFrame(t), 4000, 'imagem'); } catch(e){ fr = null; } if(running || cursor !== t){ if(fr) fr.close(); return; } }
   if(!fr) await seekTo(t);
   const k = segAt(t);
   // if a title starts here, show it mid-animation
@@ -1020,6 +1060,58 @@ function renderUI(){
   drawTimeline();
   markPlaying();
   capRefresh();
+}
+
+// ===== Música de fundo =====
+// Músicas que vêm com o app: só faixas CC0 (domínio público), que podem ser usadas em qualquer vídeo, até comercial.
+const MUSICAS = [];
+let musBuf = null, musName = '', musPrev = null;
+const musOn = () => S.mus === 'sim' && !!musBuf;
+async function musDecode(arrayBuf){
+  ensureAudio();
+  return await new Promise((res, rej) => { const p = actx.decodeAudioData(arrayBuf, res, rej); if(p && p.then) p.then(res, rej); });
+}
+async function musLoad(id){
+  const m = MUSICAS.find(x => x.id === id); if(!m) return;
+  $('musInfo').textContent = 'Carregando a música…';
+  try { musBuf = await musDecode(await (await fetch(m.arquivo)).arrayBuffer()); musName = m.nome; S.musId = id; save(); $('musInfo').textContent = `Tocando no vídeo: ${m.nome}`; }
+  catch(e){ musBuf = null; $('musInfo').textContent = 'Não consegui abrir essa música.'; }
+  musPaint(); if(!running && duration) showStill(cursor);
+}
+function musStopPrev(){ if(musPrev){ try { musPrev.stop(); } catch(e){} musPrev = null; } $('musList').querySelectorAll('.ouvir').forEach(b => b.textContent = '▶'); }
+function musPaint(){
+  $('musBody').classList.toggle('hidden', S.mus !== 'sim');
+  const box = $('musList'); box.innerHTML = '';
+  MUSICAS.forEach(m => {
+    const row = document.createElement('div'); row.className = 'musRow';
+    const pick = document.createElement('button'); pick.className = 'pick' + (S.musId === m.id && musBuf ? ' on' : ''); pick.textContent = (S.musId === m.id && musBuf ? '✓ ' : '') + m.nome + (m.estilo ? ' · ' + m.estilo : '');
+    pick.onclick = () => musLoad(m.id);
+    const ouv = document.createElement('button'); ouv.className = 'ouvir'; ouv.textContent = '▶'; ouv.setAttribute('aria-label', 'Ouvir ' + m.nome);
+    ouv.onclick = async () => {
+      const was = ouv.textContent === '■'; musStopPrev(); if(was) return;
+      unlockAudio(); ouv.textContent = '■';
+      try {
+        const b = await musDecode(await (await fetch(m.arquivo)).arrayBuffer());
+        if(ouv.textContent !== '■') return;
+        const n = actx.createBufferSource(), g = actx.createGain(); n.buffer = b; g.gain.value = 0.6; n.connect(g); g.connect(actx.destination); n.start(); musPrev = n;
+        n.onended = () => { if(musPrev === n){ musPrev = null; ouv.textContent = '▶'; } };
+      } catch(e){ ouv.textContent = '▶'; }
+    };
+    row.append(pick, ouv); box.appendChild(row);
+  });
+  if(S.mus === 'sim' && !musBuf) $('musInfo').textContent = MUSICAS.length ? 'Escolha uma música da lista ou do seu celular.' : 'Escolha uma música do seu celular.';
+  $('musVol').value = S.mvol; $('musVolLbl').textContent = S.mvol + '%';
+}
+// toca/grava a música por baixo da voz: em loop, volume baixo, entrando e saindo suave
+function musSchedule(ctx, dest, at, dur, offset, fadeIn, fadeOut){
+  if(!musOn()) return null;
+  const n = ctx.createBufferSource(), g = ctx.createGain(), v = S.mvol/100;
+  n.buffer = musBuf; n.loop = true;
+  g.gain.setValueAtTime(fadeIn ? 0 : v, at);
+  if(fadeIn) g.gain.linearRampToValueAtTime(v, at + Math.min(1, dur/3));
+  if(fadeOut){ g.gain.setValueAtTime(v, Math.max(at, at + dur - 1.5)); g.gain.linearRampToValueAtTime(0, at + dur); }
+  n.connect(g); g.connect(dest); n.start(at, offset % musBuf.duration); n.stop(at + dur + 0.05);
+  return n;
 }
 
 // ===== Velocidade (1.1x a 2x) sem afinar a voz =====
@@ -1294,6 +1386,16 @@ cv.addEventListener('click', e => { capEditOnVideo(e); });
 // ---------- settings bindings ----------
 const refresh = () => { compute(); showStill(snapSrc(cursor)); };
 bindSeg('cutSeg', 'cut', refresh);
+bindSeg('musSeg', 'mus', () => { musStopPrev(); musPaint(); if(S.mus === 'sim' && !musBuf && S.musId) musLoad(S.musId); });
+$('musVol').addEventListener('input', () => { S.mvol = +$('musVol').value; $('musVolLbl').textContent = S.mvol + '%'; save(); });
+$('musFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; if(!f) return; e.target.value = '';
+  $('musInfo').textContent = 'Carregando a música…';
+  try { musBuf = await musDecode(await f.arrayBuffer()); musName = f.name.replace(/\.[^.]+$/, ''); S.musId = 'celular'; $('musInfo').textContent = `Tocando no vídeo: ${musName} (do seu celular)`; }
+  catch(err){ $('musInfo').textContent = 'Não consegui abrir esse arquivo de música. Tente um MP3 ou M4A.'; }
+  musPaint();
+});
+musPaint(); if(S.mus === 'sim' && S.musId && S.musId !== 'celular') musLoad(S.musId);
 bindSeg('speedSeg', 'speed', () => { refresh(); if(SPD() !== 1) setTimeout(() => audioAt(SPD()), 30); });
 bindSeg('zoomSeg', 'zoom', () => { angles = []; renderUI(); showStill(cursor); });
 bindSeg('tposSeg', 'tpos', () => showStill(cursor));
@@ -1508,6 +1610,7 @@ async function renderPieceAudio(pieces, total, sp = 1){
     g.gain.setValueAtTime(1, p.o + p.d - f); g.gain.linearRampToValueAtTime(0, p.o + p.d);
     n.connect(g); g.connect(off.destination); n.start(p.o, p.s/sp, p.d);
   }
+  musSchedule(off, off.destination, 0, total, 0, true, true);
   return off.startRendering();
 }
 async function exportFast(pieces){
@@ -1637,7 +1740,7 @@ function status(t){ $('status').textContent = t; }
 // Vídeo pesado (ex.: 4K do iPhone) trava a prévia. Ao abrir, o app faz uma cópia pequena
 // (no máximo 1280 px), com quadro-chave a cada 10 quadros para pular de trecho na hora.
 // A prévia usa a cópia; a exportação continua usando o vídeo ORIGINAL em qualidade cheia.
-let proxyURL = null, pxFailed = false;
+let proxyURL = null, pxFailed = 0;   // falhas seguidas da prévia quadro a quadro (com 3, usa o player de vídeo)
 // ===== Prévia quadro a quadro =====
 // O player de vídeo do iPhone atrasa e engasga ao pular de trecho. A prévia agora monta a imagem
 // a partir da cópia leve guardada na memória (quadro-chave a cada 10 quadros): o som manda e
@@ -1688,16 +1791,28 @@ function pieceDec(){
   return self;
 }
 // uma imagem parada (ao abrir o vídeo, tocar na linha do tempo etc.)
-let stillDec = null, stillBusy = null;
-async function stillFrame(t){
-  const want = t*1e6 + 1000; let k = 0, end = 0;
-  for(let j = 0; j < pxChunks.length; j++){ if(pxChunks[j].ts > want){ break; } if(pxChunks[j].key) k = j; end = j; }
-  let best = null;
-  const dec = new VideoDecoder({output: f => { if(f.timestamp <= want && (!best || f.timestamp >= best.timestamp)){ if(best) best.close(); best = f; } else f.close(); }, error: e => console.warn(e)});
-  dec.configure(pxCfg);
-  for(let j = k; j <= end; j++){ const c = pxChunks[j]; dec.decode(new EncodedVideoChunk({type: c.key ? 'key' : 'delta', timestamp: c.ts, data: c.data})); }
-  await dec.flush(); dec.close();
-  return best;
+// UM decodificador só, reaproveitado e um pedido por vez: antes cada mudança (cada letra do título)
+// abria um novo, e o iPhone tem poucos — a prévia depois ficava sem nenhum e travava.
+let stillDec = null, stillSink = null, stillChain = Promise.resolve(), stillWant = null;
+function stillClose(){ try { stillDec && stillDec.close(); } catch(e){} stillDec = null; }
+function stillFrame(t){
+  stillWant = t;
+  const run = async () => {
+    if(stillWant !== t || running) return null;   // já pediram outro instante: pula este
+    const want = t*1e6 + 1000; let k = 0, end = 0;
+    for(let j = 0; j < pxChunks.length; j++){ if(pxChunks[j].ts > want){ break; } if(pxChunks[j].key) k = j; end = j; }
+    let best = null;
+    stillSink = f => { if(f.timestamp <= want && (!best || f.timestamp >= best.timestamp)){ if(best) best.close(); best = f; } else f.close(); };
+    if(!stillDec || stillDec.state === 'closed') stillDec = new VideoDecoder({output: f => stillSink ? stillSink(f) : f.close(), error: e => { console.warn(e); stillDec = null; }});
+    else stillDec.reset();
+    stillDec.configure(pxCfg);
+    for(let j = k; j <= end; j++){ const c = pxChunks[j]; stillDec.decode(new EncodedVideoChunk({type: c.key ? 'key' : 'delta', timestamp: c.ts, data: c.data})); }
+    try { await withTimeout(stillDec.flush(), 1500, 'imagem'); }
+    catch(e){ stillClose(); if(best) best.close(); throw e; }
+    stillSink = null;
+    return best;
+  };
+  const p = stillChain.then(run, run); stillChain = p.catch(() => {}); return p;
 }
 async function makeProxy(onProg){
   if(!window.VideoDecoder || !window.VideoEncoder || !window.VideoFrame) throw new NoFast('sem WebCodecs');
@@ -1784,7 +1899,8 @@ async function playPieces(pieces, record){
   const nodes = [];
   const sp = SPD(), abuf = audioAt(sp);   // velocidade escolhida (1x a 2x)
   const total = pieces.reduce((q, p) => q + p.e - p.s, 0)/sp;
-  let fps = !record && pxChunks && audioBuf && !pxFailed ? [pieceDec(), pieceDec()] : null;   // prévia quadro a quadro
+  if(!record) stillClose();   // libera o decodificador da imagem parada antes de tocar
+  let fps = !record && pxChunks && audioBuf && pxFailed < 3 ? [pieceDec(), pieceDec()] : null;   // prévia quadro a quadro
   try {
     vids.forEach(v => { v.muted = true; v.playbackRate = 1; });
     if(fps){
@@ -1793,12 +1909,12 @@ async function playPieces(pieces, record){
         // só solta o som quando a primeira imagem já está pronta (na 1ª prévia o iPhone demora para "acordar")
         const tw = performance.now(); let f0 = null;
         while(performance.now() - tw < 2500 && !(f0 = fps[0].frameAt(pieces[0].s))) await new Promise(r => setTimeout(r, 15));
-        if(f0){ frameSrc = f0; draw(pieces[0].s, pieces[0].o0, pieces[0].k); frameSrc = null; }
+        if(f0){ frameSrc = f0; draw(pieces[0].s, pieces[0].o0, pieces[0].k); frameSrc = null; pxFailed = 0; }
         else throw new Error('sem imagem');
       } catch(e){
         // o iPhone pode "desligar" o decodificador (ex.: depois de abrir a galeria para escolher a logo):
         // volta a usar o player de vídeo para a prévia não ficar parada
-        console.warn('prévia quadro a quadro falhou', e); pxFailed = true;
+        console.warn('prévia quadro a quadro falhou', e); pxFailed++;
         fps.forEach(d => { try { d.close(); } catch(x){} }); fps = null;
       }
     }
@@ -1826,6 +1942,10 @@ async function playPieces(pieces, record){
         g.gain.setValueAtTime(1, p.a0 + p.d - f); g.gain.linearRampToValueAtTime(0, p.a0 + p.d);
         n.connect(g); g.connect(master); n.start(p.a0, p.s/sp, p.d); nodes.push(n);
       });
+      // música: começa no ponto do vídeo editado que está tocando (do começo, entra suave; até o fim, sai suave)
+      const o0 = pieces[0].o0 != null ? pieces[0].o0/sp : 0, lastP = pieces[pieces.length - 1];
+      const toEnd = lastP.o0 != null && Math.abs(lastP.o0 + (lastP.e - lastP.s) - outDur) < 0.05;
+      const mn = musSchedule(actx, master, t0, at - t0, o0, o0 < 0.05, toEnd); if(mn) nodes.push(mn);
     } else if(!audioBuf){ video.muted = false; }   // sem áudio guardado: usa o som do próprio vídeo
     if(record){
       mime = pickMime();
@@ -1973,7 +2093,7 @@ $('playBtn').onclick = async () => {
   if(running){ stopFlag = true; return; }
   interrupted = false;
   try { await runEdit(false); }
-  catch(e){ console.warn(e); $('status').textContent = 'A prévia deu erro: ' + (e && e.message || e) + '. Toque de novo em ▶ Ver prévia.'; pxFailed = true; return; }
+  catch(e){ console.warn(e); $('status').textContent = 'A prévia deu erro: ' + (e && e.message || e) + '. Toque de novo em ▶ Ver prévia.'; pxFailed++; return; }
   if(!interrupted) showStill(cursor);
 };
 let wakeLock = null;
