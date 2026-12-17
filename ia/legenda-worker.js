@@ -1,4 +1,4 @@
-// Legenda automática: IA de fala (Whisper base ou small) rodando no próprio aparelho.
+// Legenda automática: IA de fala (Whisper small) rodando no próprio aparelho.
 // Tudo vem desta pasta (ia/); nada é enviado para a internet.
 import { pipeline, env } from './transformers.min.js';
 
@@ -11,13 +11,12 @@ env.backends.onnx.wasm.wasmPaths = BASE;
 env.backends.onnx.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
 
 // o arquivo maior da IA vem em 2 partes (limite de tamanho por arquivo); aqui elas são juntadas de novo
-// base = rápida; small = mais precisa (erra menos números e nomes), baixa mais e demora mais
+// só a legenda precisa (Whisper small): a rápida (base) errava demais
 const MODELOS = {
-  base:  { pasta: 'whisper-base',  parts: [27000000, 26712708], resto: 23159167 + 2480466 + 282682 + 8000 },
   small: { pasta: 'whisper-small', parts: [80000000, 76795750], resto: 92240498 + 2480466 + 282683 + 8000 }
 };
 const BIG = 'decoder_model_merged_quantized.onnx';
-let M = MODELOS.base;
+let M = MODELOS.small;
 let gotBig = 0, gotSmall = {};
 const report = () => {
   const small = Object.values(gotSmall).reduce((a, b) => a + b, 0);
@@ -64,7 +63,7 @@ async function load() {
 self.onmessage = async e => {
   const m = e.data;
   if (m.type !== 'run') return;
-  M = MODELOS[m.modelo] || MODELOS.base;
+  M = MODELOS.small;
   try {
     postMessage({ type: 'stage', stage: 'load' });
     const run = await load();
