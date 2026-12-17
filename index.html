@@ -128,7 +128,7 @@
 </style>
 </head>
 <body>
-<header>Edição <span>Preguiçosa</span><small id="ver">V32</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
+<header>Edição <span>Preguiçosa</span><small id="ver">V33</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
 <main>
   <section class="card" id="startCard">
     <label id="pick">
@@ -1995,7 +1995,7 @@ async function makeProxy(onProg){
   let fail = null, nOut = 0, lastTs = -1e9, first = true;
   const store = [];
   let cfgOut = null;
-  const enc = new VideoEncoder({output: avcSink(mux, W, H, (d, type, ts, desc, codec) => { store.push({key: type === 'key', ts, data: d}); if(!cfgOut) cfgOut = {codec, codedWidth: W, codedHeight: H, description: desc}; }), error: e => fail = e});
+  const enc = new VideoEncoder({output: avcSink(mux, W, H, (d, type, ts, desc, codec) => { store.push({key: type === 'key', ts, data: d}); if(!cfgOut) cfgOut = {codec, codedWidth: W, codedHeight: H, description: desc, optimizeForLatency: true}; }), error: e => fail = e});   // optimizeForLatency: no Android, sem isso o decodificador segura vários quadros antes de entregar e a prévia engasga
   enc.configure(cfg);
   const dec = new VideoDecoder({output: f => {
     try {
