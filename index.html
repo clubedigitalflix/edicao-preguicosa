@@ -89,6 +89,8 @@
   .cores{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;font-size:12px;color:var(--mut)}
   .cores button{padding:6px 9px;font-size:13px;font-weight:900;border-radius:8px;border:2px solid transparent;min-width:44px}
   .cores button.on{border-color:var(--acc)}
+  #capCores{flex-wrap:nowrap;gap:5px;margin:10px 0 4px}
+  #capCores button{flex:1;min-width:0;padding:7px 0;font-size:12px}
   .tstyles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:8px}
   .tstyles button{padding:9px 4px;font-size:12px;font-weight:900;text-transform:uppercase}
   .tstyles button.on{outline:2px solid var(--acc)}
@@ -126,7 +128,7 @@
 </style>
 </head>
 <body>
-<header>Edição <span>Preguiçosa</span><small id="ver">V30</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
+<header>Edição <span>Preguiçosa</span><small id="ver">V31</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
 <main>
   <section class="card" id="startCard">
     <label id="pick">
@@ -229,6 +231,7 @@
       <h2>Legenda</h2>
       <div class="seg" id="capSeg"><button data-v="nao">Sem legenda</button><button data-v="sim">Com legenda</button></div>
       <div id="capBody" class="hidden">
+        <div class="cores" id="capCores"></div>
         <div class="hint" id="capStatus"></div>
         <div id="capProg"><i></i></div>
         <div id="capEdit" class="hidden">
@@ -295,7 +298,7 @@ const TITLE_DUR = 4;   // segundos padrão do título (você ajusta em cada um c
 const HOP = 0.01;
 
 // ---------- settings (persisted) ----------
-const DEF = {v:6, mus:'nao', musId:'', mvol:3, speed:'1', cut:'medio', pause:0.5, zoom:'medio', style:'faixa', tsize:'medio', cap:'nao', capsize:'medio', cappos:'baixo', tpos:'topo', lpos:'tr', lsize:18, logo:null};
+const DEF = {v:6, mus:'nao', musId:'', mvol:3, speed:'1', cut:'medio', pause:0.5, zoom:'medio', style:'faixa', tsize:'medio', cap:'nao', capsize:'medio', cappos:'baixo', capcol:'classica', tpos:'topo', lpos:'tr', lsize:18, logo:null};
 let S = Object.assign({}, DEF);
 try { Object.assign(S, JSON.parse(localStorage.getItem('ei-settings') || '{}')); } catch(e){}
 if(![2,3,4,5,6].includes(S.v)){ S.cut = 'medio'; S.pause = 0.25; }
@@ -1463,16 +1466,25 @@ function drawCaption(outT){
   const fs = Math.round(Math.min(W, H*0.62)*0.085*(CAPSZ[S.capsize] || 1));
   ctx.save();
   ctx.font = `900 ${fs}px system-ui,"Helvetica Neue",Arial,sans-serif`; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+  const CC = CORES.find(c => c.k === S.capcol);   // nenhuma = clássica (branca com contorno preto)
   const sp = ctx.measureText(' ').width, maxW = W*0.86, lines = [[]]; let lw = 0;
   g.ws.forEach(x => { const w = ctx.measureText(x.w).width; if(lw && lw + sp + w > maxW){ lines.push([]); lw = 0; } lines[lines.length-1].push({x, w}); lw += (lw ? sp : 0) + w; });
   const lh = fs*1.2, cy = H*(S.cappos === 'meio' ? 0.62 : 0.8), y0 = cy - (lines.length-1)*lh/2;
   capHit = {g, y0: (y0 - lh*0.8)/H, y1: (y0 + (lines.length-1)*lh + lh*0.8)/H, cy: cy/H, fs: fs/H};
   lines.forEach((ln, li) => {
     const tw = ln.reduce((a, q) => a + q.w, 0) + sp*(ln.length-1); let x = W/2 - tw/2; const y = y0 + li*lh;
+    if(CC){   // faixa na cor escolhida atrás da linha
+      ctx.fillStyle = CC.bg; roundRect(x - fs*0.35, y - lh*0.5, tw + fs*0.7, lh, fs*0.18); ctx.fill();
+    }
     ln.forEach(q => {
       const on = outT >= q.x.o0 && outT < q.x.o1 + 0.05;
-      ctx.lineWidth = fs*0.2; ctx.strokeStyle = '#000'; ctx.strokeText(q.x.w, x, y);
-      ctx.fillStyle = on ? '#ffd400' : '#fff'; ctx.fillText(q.x.w, x, y);
+      if(CC){
+        if(on){ ctx.fillStyle = CC.fg; roundRect(x - fs*0.12, y - lh*0.42, q.w + fs*0.24, lh*0.84, fs*0.14); ctx.fill(); }
+        ctx.fillStyle = on ? CC.bg : CC.fg; ctx.fillText(q.x.w, x, y + fs*0.04);
+      } else {
+        ctx.lineWidth = fs*0.2; ctx.strokeStyle = '#000'; ctx.strokeText(q.x.w, x, y);
+        ctx.fillStyle = on ? '#ffd400' : '#fff'; ctx.fillText(q.x.w, x, y);
+      }
       x += q.w + sp;
     });
   });
@@ -1481,6 +1493,15 @@ function drawCaption(outT){
 bindSeg('capSeg', 'cap', () => { paintCap(); showStill(cursor); });
 bindSeg('capSizeSeg', 'capsize', () => { capGroups = buildCapGroups(); showStill(cursor); });
 bindSeg('capPosSeg', 'cappos', () => showStill(cursor));
+// cores da legenda: a clássica (branca com contorno) + as mesmas cores dos títulos
+function paintCapCores(){
+  const cur = CORES.some(c => c.k === S.capcol) ? S.capcol : 'classica';
+  $('capCores').innerHTML =
+    `<button data-c="classica" title="Branca com contorno" class="${cur === 'classica' ? 'on' : ''}" style="background:#333;color:#fff;-webkit-text-stroke:1px #000;text-shadow:0 0 2px #000">Aa</button>` +
+    CORES.map(c => `<button data-c="${c.k}" title="${c.lbl}" class="${cur === c.k ? 'on' : ''}" style="background:${c.bg};color:${c.fg}">Aa</button>`).join('');
+}
+$('capCores').onclick = e => { const b = e.target.closest('button'); if(!b) return; S.capcol = b.dataset.c; save(); paintCapCores(); showStill(cursor); };
+paintCapCores();
 paintCap();
 $('capBest').onclick = () => { if(capBusy) return; capModelo = 'small'; capManual = false; capWords = []; capGroups = []; capShowText = ''; $('capText').value = ''; paintCap(); };
 $('capRedo').onclick = () => { if(capBusy) return; capManual = false; capWords = []; capGroups = []; capShowText = ''; $('capText').value = ''; paintCap(); };
