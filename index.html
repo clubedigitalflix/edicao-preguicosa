@@ -104,7 +104,7 @@
   #status{font-size:13px;color:var(--mut);margin-top:8px;min-height:18px}
   #result video{width:100%;max-height:60vh;border-radius:10px;background:#000}
   .hidden{display:none!important}
-  #lazyLine{min-height:44px;margin:14px 0 4px;text-align:center;font-size:15px;font-style:italic;color:var(--acc);transition:opacity .5s}
+  #lazyLine{min-height:34vh;margin:18px 0 6px;padding:0 6px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:clamp(22px,6.6vw,30px);line-height:1.35;font-weight:700;font-style:italic;color:var(--acc);transition:opacity .5s}
   #workBar{height:14px;background:#2a2f3a;border-radius:8px;overflow:hidden;margin:14px 0 6px}
   #workBar i{display:block;height:100%;width:0;background:var(--acc);transition:width .3s}
   #workPct{text-align:center;font-size:28px;font-weight:900}
@@ -115,7 +115,7 @@
 </style>
 </head>
 <body>
-<header>Edição <span>Preguiçosa</span><small id="ver">V25</small></header>
+<header>Edição <span>Preguiçosa</span><small id="ver">V26</small></header>
 <main>
   <section class="card" id="startCard">
     <label id="pick">
@@ -348,7 +348,7 @@ function lazyStart(){
     el.style.opacity = 0;
     setTimeout(() => { el.textContent = '“' + lazyBag.pop() + '”'; el.style.opacity = 1; }, 450);
   };
-  clearInterval(lazyTimer); next(); lazyTimer = setInterval(next, 5000);
+  clearInterval(lazyTimer); next(); lazyTimer = setInterval(next, 7000);   // 7 s por frase, dá tempo de ler com calma
 }
 function lazyStop(){ clearInterval(lazyTimer); lazyTimer = null; }
 let workP = 0, workTimer = null;
