@@ -86,6 +86,11 @@
   #capAsk{padding:12px;margin:10px 0 4px;border:1px solid var(--acc);border-radius:12px;background:#1f1d12}
   #capStatus.capBusy{font-size:15px;font-weight:700;color:var(--acc);margin:8px 0 2px}
   #capProg{height:6px;background:#2a2f3a;border-radius:4px;overflow:hidden;margin:8px 0;display:none}
+  #capBar{display:none;margin:10px 0 4px}
+  #capBar.on{display:block}
+  #capBar b{display:block;font-size:14px;color:var(--acc);margin-bottom:6px}
+  #capBar div{height:10px;background:#2a2f3a;border-radius:6px;overflow:hidden}
+  #capBar i{display:block;height:100%;width:0;background:#ffd400;border-radius:6px;transition:width .3s}
   #capProg i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
   .trow{display:flex;gap:8px;align-items:stretch}
   .trow input{flex:1;min-width:0}
@@ -140,7 +145,7 @@
 </style>
 </head>
 <body>
-<header>Edição <span>Preguiçosa</span><small id="ver">V43</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
+<header>Edição <span>Preguiçosa</span><small id="ver">V44</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
 <main>
   <section class="card" id="startCard">
     <label id="pick">
@@ -178,6 +183,7 @@
         <button id="newBtn">Trocar vídeo</button>
       </div>
       <div id="stage"><canvas id="cv"></canvas><button id="vidPlay" class="hidden" aria-label="Tocar o vídeo editado">▶</button></div>
+      <div id="capBar" role="status"><b id="capBarTxt"></b><div><i></i></div></div>
       <div id="stats"></div>
       <div id="tlWrap" style="margin-top:8px"><canvas id="tl"></canvas></div>
       <div class="tlzoom"><span>🔍</span><input type="range" id="tlZoom" min="1" max="12" step="0.5" value="1" aria-label="Tamanho da linha do tempo"><b id="tlZoomLbl">1x</b></div>
@@ -332,6 +338,7 @@ if(!S.v8){ S.v8 = 1; S.mvol = 3; }   // música padrão bem baixinha (3%)
 if(!S.v9){ S.v9 = 1; S.mvol = 5; S.cappos = 'meio'; }   // novos padrões: música 5%, legenda no meio
 if(!S.v10){ S.v10 = 1; S.cap = 'nao'; }   // começa sem legenda (ela pede para baixar o pacote de 250 MB)
 if(!S.v11){ S.v11 = 1; S.cap = 'sim'; S.mus = 'sim'; S.musFix = false; S.musId = ''; }   // modo automático: legenda simples e música já entram sozinhas
+if(!S.v12){ S.v12 = 1; if(S.capsize === 'pequeno') S.capsize = 'medio'; }   // tamanhos da legenda desceram um degrau: o antigo pequeno agora se chama médio
 const save = () => { try { localStorage.setItem('ei-settings', JSON.stringify(S)); } catch(e){} };
 
 // ---------- state ----------
@@ -1362,7 +1369,7 @@ function capReset(){
   capWords = []; capGroups = []; $('capText').value = ''; capShowText = ''; capManual = false;
   capTried = false; capCover = [];
   if(capWorker){ capWorker.terminate(); capWorker = null; capBusy = false; }
-  $('capStatus').textContent = ''; $('capProg').style.display = 'none';
+  $('capStatus').textContent = ''; capBarra(null);
 }
 let capWorker = null, capBusy = false, capShowText = '', capManual = false, capTried = false, capCover = [];   // capTried: já gerou (ou falhou) neste vídeo, não tenta sozinho de novo
 function paintCap(){
@@ -1370,6 +1377,7 @@ function paintCap(){
   $('capBody').classList.toggle('hidden', !on);
   $('capEdit').classList.toggle('hidden', !on || !capWords.length);
   if(!on) $('readyCap').textContent = '';
+  $('capBar').classList.toggle('on', on && (capBusy || ($('capBar').classList.contains('on') && capWords.length > 0)));
   $('capMais').classList.toggle('hidden', !on || !capWords.length || capBusy);
   const prec = capMod === 'small';
   $('capPrec').textContent = prec ? 'Voltar para a legenda simples' : '✨ Gerar legendas mais precisas';
@@ -1481,37 +1489,59 @@ function capFaltaVer(){
 }
 function capRefaz(mod){ if(capBusy || exporting) return; capManual = false; genCaptions(mod); }
 $('capFaltaBtn').onclick = () => capRefaz(capMod);
+// barrinha amarela embaixo da prévia (e a da parte Legenda): p de 0 a 1; null esconde; some = esconde depois de tantos ms
+var capTimer = 0, capSome = 0;
+function capBarra(p, txt, some){
+  clearTimeout(capSome); if(p == null || some) clearInterval(capTimer);
+  $('capBar').classList.toggle('on', p != null && S.cap === 'sim');
+  $('capProg').style.display = p != null && !some ? 'block' : 'none';
+  if(p == null) return;
+  $('capBarTxt').textContent = txt;
+  const w = (Math.min(1, p)*100).toFixed(1) + '%';
+  $('capBar').querySelector('i').style.width = w; $('capProg').firstElementChild.style.width = w;
+  if(some) capSome = setTimeout(() => $('capBar').classList.remove('on'), some);
+}
 function genCaptions(modelo){
   if(!rawPcm){ $('capStatus').textContent = 'Não foi possível ler o áudio deste vídeo.'; return; }
   capTried = true; capBusy = true; $('capStatus').classList.add('capBusy');
   $('capMais').classList.add('hidden'); $('capAsk').classList.add('hidden'); $('capFalta').classList.add('hidden');
   const cover = segs.map(g => ({s: g.s, e: g.e}));
   try { if(navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch(e){}   // pede para o celular não apagar
-  const st = $('capStatus'), pr = $('capProg'), bar = pr.firstElementChild;
-  st.textContent = 'Preparando a IA…'; pr.style.display = 'block'; bar.style.width = '0%';
+  const st = $('capStatus');
+  st.textContent = 'Preparando a IA…'; capBarra(0, 'Preparando as legendas…');
   let w;
   try { w = capWorker = new Worker('ia/legenda-worker.js?v=43c', {type: 'module'}); }
-  catch(err){ capBusy = false; pr.style.display = 'none'; $('capStatus').classList.remove('capBusy'); st.textContent = 'Este aparelho não consegue rodar a IA da legenda.'; return; }
+  catch(err){ capBusy = false; capBarra(null); $('capStatus').classList.remove('capBusy'); st.textContent = 'Este aparelho não consegue rodar a IA da legenda.'; return; }
   const pieces = capPieces();
+  // a IA só avisa quando termina cada parte: entre um aviso e outro a barra anda pelo tempo que levou da última vez
+  let t0 = performance.now(), porParte = modelo === 'small' ? 40 : 15;
+  try { porParte = +localStorage.getItem('ep-capseg-' + modelo) || porParte; } catch(e){}
+  const capAnda = (feitas, total) => {
+    const t = performance.now(); clearInterval(capTimer);
+    const passo = () => capBarra((feitas + (feitas < total ? 0.95*(1 - Math.exp(-1.5*(performance.now() - t)/1000/porParte)) : 0))/total, 'As legendas estão sendo geradas…');
+    passo(); capTimer = setInterval(passo, 300);
+  };
   w.onmessage = e => {
     const m = e.data;
-    if(m.type === 'dl'){ st.textContent = `⏳ Gerando as legendas… aguarde um momento. Baixando o pacote de legendas (só desta vez): ${Math.round(m.p*100)}%`; bar.style.width = (m.p*100).toFixed(1) + '%'; }
-    else if(m.type === 'stage' && m.stage === 'run'){ st.textContent = '⏳ Gerando as legendas… aguarde um momento. Pode levar alguns minutos.'; bar.style.width = '0%'; }
-    else if(m.type === 'piece'){ st.textContent = `⏳ Gerando as legendas… aguarde um momento (parte ${m.done} de ${m.total}).`; bar.style.width = (m.done/m.total*100).toFixed(1) + '%'; }
+    if(m.type === 'dl'){ st.textContent = `⏳ Gerando as legendas… aguarde um momento. Baixando o pacote de legendas (só desta vez): ${Math.round(m.p*100)}%`; capBarra(m.p, `Baixando o pacote de legendas (só desta vez): ${Math.round(m.p*100)}%`); }
+    else if(m.type === 'stage' && m.stage === 'run'){ st.textContent = '⏳ Gerando as legendas… aguarde um momento. Pode levar alguns minutos.'; t0 = performance.now(); capAnda(0, pieces.length); }
+    else if(m.type === 'piece'){ st.textContent = `⏳ Gerando as legendas… aguarde um momento (parte ${m.done} de ${m.total}).`; capAnda(m.done, m.total); }
     else if(m.type === 'done'){
-      capBusy = false; pr.style.display = 'none'; $('capStatus').classList.remove('capBusy'); w.terminate(); capWorker = null;
+      capBusy = false; capBarra(null); $('capStatus').classList.remove('capBusy'); w.terminate(); capWorker = null;
+      try { localStorage.setItem('ep-capseg-' + modelo, ((performance.now() - t0)/1000/pieces.length).toFixed(1)); } catch(e){}
       capMod = modelo; if(modelo === 'small'){ S.capmod = 'small'; save(); }
       capManual = false; capCover = cover;
       capWords = capTempos(m.words, pieces); window.__eiIA = m.words; capFixCase();
       st.textContent = capWords.length ? '✅ Legenda pronta. Confira as frases abaixo.' : 'Não encontrei fala para legendar.';
+      if(capWords.length) capBarra(1, '✅ Legendas prontas!', 4000);
       capShowText = ''; capRefresh(); paintCap(); showStill(cursor);
     }
     else if(m.type === 'error'){
-      capBusy = false; pr.style.display = 'none'; $('capStatus').classList.remove('capBusy'); w.terminate(); capWorker = null;
+      capBusy = false; capBarra(null); $('capStatus').classList.remove('capBusy'); w.terminate(); capWorker = null;
       console.warn(m.msg); paintCap(); st.textContent = 'Não foi possível gerar a legenda neste aparelho. Tente de novo com o Wi-Fi ligado.';
     }
   };
-  w.onerror = ev => { ev.preventDefault && ev.preventDefault(); if(!capBusy) return; capBusy = false; pr.style.display = 'none'; $('capStatus').classList.remove('capBusy'); capWorker = null; st.textContent = 'A IA da legenda não está disponível neste link. Use o app pelo endereço oficial para gerar a legenda.'; };
+  w.onerror = ev => { ev.preventDefault && ev.preventDefault(); if(!capBusy) return; capBusy = false; capBarra(null); $('capStatus').classList.remove('capBusy'); capWorker = null; st.textContent = 'A IA da legenda não está disponível neste link. Use o app pelo endereço oficial para gerar a legenda.'; };
   w.postMessage({type: 'run', modelo, pieces: pieces.map(p => ({offset: 0, audio: p.audio, cortes: p.partes.map(q => q.o)}))}, pieces.map(p => p.audio.buffer));
 }
 const capVisible = () => capWords.filter(x => kept((x.s + x.e)/2));
@@ -1543,7 +1573,7 @@ function capApplyText(txt){
   capWords = hidden.concat(out).sort((x, y) => x.s - y.s);
   capGroups = buildCapGroups();
 }
-const CAPSZ = {pequeno: 0.8, medio: 1, grande: 1.22};
+const CAPSZ = {pequeno: 0.65, medio: 0.8, grande: 1};
 function buildCapGroups(){
   const ws = capVisible().map(x => ({w: x.w, br: x.br, o0: srcToOut(x.s), o1: srcToOut(Math.max(x.s + 0.05, x.e - 0.01))}));
   const maxCh = Math.round(22 / (CAPSZ[S.capsize] || 1)), gs = [];
