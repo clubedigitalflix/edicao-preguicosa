@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f1115">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
-<link rel="icon" href="img/icone-192.png">
+<link rel="apple-touch-icon" href="img/preguica-apple-180.png">
+<link rel="icon" href="img/preguica-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Edição Preguiçosa">
@@ -56,7 +56,20 @@
   #pick b{display:block;margin:0 auto;padding:17px 16px;border-radius:16px;box-shadow:0 8px 24px rgba(255,212,0,.22);background:var(--acc);color:#111;font-size:19px;font-weight:800}
   #pick small{display:block;max-width:300px;margin:12px auto 0;color:var(--mut);font-size:13px}
   @keyframes seta{50%{transform:translateY(8px)}}
-  @media (prefers-reduced-motion:reduce){#pick .seta{animation:none}}
+  /* balançadinha que chama para tocar: "Escolher vídeo" e, com o vídeo pronto, "Exportar vídeo" */
+  #pick b,#expBtn.chama{animation:chama 2.6s ease-in-out infinite}
+  #pick b{animation-delay:.8s}
+  #pick:active b,#expBtn.chama:active{animation:none;transform:scale(.97)}
+  @keyframes chama{
+    0%,56%,100%{transform:none;box-shadow:0 6px 20px rgba(255,212,0,.2)}
+    64%{transform:scale(1.04);box-shadow:0 6px 30px rgba(255,212,0,.55)}
+    69%{transform:scale(1.04) rotate(-2deg)}
+    74%{transform:scale(1.04) rotate(2deg)}
+    79%{transform:scale(1.04) rotate(-2deg)}
+    84%{transform:scale(1.04) rotate(1.5deg);box-shadow:0 6px 30px rgba(255,212,0,.55)}
+    92%{transform:none}
+  }
+  @media (prefers-reduced-motion:reduce){#pick .seta,#pick b,#expBtn.chama{animation:none}}
   #stage{position:relative;isolation:isolate;background:#000;border-radius:12px;overflow:hidden;display:flex;justify-content:center}
   #cv{display:block;max-width:100%;max-height:40vh;height:auto}
 
@@ -163,7 +176,7 @@
 </style>
 </head>
 <body>
-<header><i class="nome">Edição <span>Preguiçosa</span></i><small id="ver">V48</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
+<header><i class="nome">Edição <span>Preguiçosa</span></i><small id="ver">V49</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
 <main>
   <section class="card" id="startCard">
     <div class="painel">
@@ -2777,10 +2790,16 @@ window.__eiTela = () => !!wakeLock;
 telaLigada();
 document.addEventListener('visibilitychange', telaLigada);
 document.addEventListener('pointerup', telaLigada);
-let expWait = false;
+let expWait = false, expTocado = null;
+// o botão de exportar balança quando o vídeo está pronto (legenda terminada, nada tocando) e para depois que a pessoa exporta
+setInterval(() => {
+  const chama = !!duration && !running && !exporting && !expWait && !(S.cap === 'sim' && capBusy) && expTocado !== srcFile;
+  if($('expBtn').classList.contains('chama') !== chama) $('expBtn').classList.toggle('chama', chama);
+}, 500);
 $('expBtn').onclick = async () => {
   if(expWait){ expWait = false; return; }
   if(running){ stopFlag = true; return; }
+  expTocado = srcFile;
   // legenda ainda sendo gerada: espera terminar e exporta sozinho (tocar de novo cancela)
   if(S.cap === 'sim' && capBusy){
     expWait = true; const deste = srcFile; $('expBtn').textContent = 'Cancelar';
