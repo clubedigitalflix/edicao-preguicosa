@@ -6,6 +6,10 @@
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
+  "related_applications": [
+    {"platform": "webapp", "url": "https://clubedigitalflix.github.io/edicao-preguicosa/manifest.webmanifest?v=50"},
+    {"platform": "webapp", "url": "https://clubedigitalflix.github.io/edicao-preguicosa/manifest.webmanifest"}
+  ],
   "background_color": "#0f1115",
   "theme_color": "#0f1115",
   "icons": [
