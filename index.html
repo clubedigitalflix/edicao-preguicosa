@@ -133,7 +133,7 @@
 </style>
 </head>
 <body>
-<header>Edição <span>Preguiçosa</span><small id="ver">V38</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
+<header>Edição <span>Preguiçosa</span><small id="ver">V39</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
 <main>
   <section class="card" id="startCard">
     <label id="pick">
@@ -358,7 +358,7 @@ $('newBtn').onclick = () => { stopFlag = true; $('file').click(); };
 $('newTop').onclick = $('newEnd').onclick = () => { if(exporting) return; stopFlag = true; $('file').click(); };
 
 // prévia em resolução menor (mais leve no celular); exportação em resolução cheia
-const PREVIEW_MAX = 1280, EXPORT_MAX = 1920;
+const PREVIEW_MAX = 854, EXPORT_MAX = 1920;   // prévia em 480p (leve para celular antigo); o vídeo exportado sai em qualidade cheia
 function setRes(max, w0, h0){
   const vw = w0 || video.videoWidth || 1080, vh = h0 || video.videoHeight || 1920, sc = Math.min(1, max/Math.max(vw, vh));
   const w = Math.round(vw*sc/2)*2, h = Math.round(vh*sc/2)*2;
@@ -1874,11 +1874,12 @@ async function exportFast(pieces){
   const take = f => { if(!cur || f.timestamp >= cur.timestamp){ if(cur) cur.close(); cur = f; if(stale){ stale.close(); stale = null; } } else f.close(); };
   // Fontes da imagem, da melhor para a mais garantida. Alguns Androids (ex.: Galaxy A53) entregam quadros
   // pretos ou nenhum quadro do vídeo original: aí o app tenta o decodificador por software e, por fim,
-  // a cópia leve da prévia (que já funcionou neste aparelho). hw = original no chip de vídeo.
+  // uma cópia lida em sequência (hq, qualidade cheia; px, a leve da prévia, que já funcionou neste aparelho). hw = original no chip de vídeo.
   const swCfg = Object.assign({}, T.cfg, {hardwareAcceleration: 'prefer-software'});
   const swOk = (await VideoDecoder.isConfigSupported(swCfg).catch(() => ({supported: false}))).supported;
-  const modes = ['hw']; if(swOk) modes.push('sw'); if(pxChunks && pxCfg) modes.push('px');
-  const cfgOf = m => modes[m] === 'hw' ? T.cfg : modes[m] === 'sw' ? swCfg : pxCfg;
+  const modes = ['hw']; if(swOk) modes.push('sw'); if(pxChunks && pxCfg) modes.push('hq', 'px');
+  let hq = null;   // cópia em qualidade cheia, feita na hora só se for preciso
+  const cfgOf = m => modes[m] === 'hw' ? T.cfg : modes[m] === 'sw' ? swCfg : modes[m] === 'hq' ? hq.cfg : pxCfg;
   const used = new Set(), blanks = modes.map(() => 0);
   let base = 0, mode = 0, dec = null, decErr = null;
   const mkDec = () => {
@@ -1890,12 +1891,12 @@ async function exportFast(pieces){
     }, error: e => { if(d === dec) decErr = e; }});
     d.configure(cfgOf(mode)); dec = d; used.add(modes[mode]);
   };
-  const isPx = () => modes[mode] === 'px';
-  const cnt = () => isPx() ? pxChunks.length : S_.length;
-  const tAt = i => isPx() ? pxChunks[i].ts/1e6 : S_[i].dts/tsc;
+  const isPx = () => modes[mode] === 'px' || modes[mode] === 'hq', copia = () => modes[mode] === 'hq' ? hq.chunks : pxChunks;
+  const cnt = () => isPx() ? copia().length : S_.length;
+  const tAt = i => isPx() ? copia()[i].ts/1e6 : S_[i].dts/tsc;
   const keyBefore = t => {   // quadro-chave antes do instante t
     let k = 0;
-    if(isPx()){ for(let i = 0; i < pxChunks.length; i++){ if(pxChunks[i].ts > t*1e6 + 1000) break; if(pxChunks[i].key) k = i; } }
+    if(isPx()){ const C = copia(); for(let i = 0; i < C.length; i++){ if(C[i].ts > t*1e6 + 1000) break; if(C[i].key) k = i; } }
     else for(let i = 0; i < S_.length; i++){ if(S_[i].dts/tsc > t + 3) break; if(S_[i].is_sync && sec(S_[i]) <= t + 0.001) k = i; }
     return k;
   };
@@ -1908,7 +1909,7 @@ async function exportFast(pieces){
   const waitOut = ms => new Promise(r => { wake = r; setTimeout(r, ms); });
   // lê do arquivo um lote de quadros seguidos de uma vez só
   async function feed(from, to){
-    if(isPx()){ for(let i = from; i < to; i++){ const c = pxChunks[i]; dec.decode(new EncodedVideoChunk({type: c.key ? 'key' : 'delta', timestamp: c.ts, data: c.data})); } return; }
+    if(isPx()){ for(let i = from; i < to; i++){ const c = copia()[i]; dec.decode(new EncodedVideoChunk({type: c.key ? 'key' : 'delta', timestamp: c.ts, data: c.data})); } return; }
     const a = S_[from].offset, b = S_[to - 1].offset + S_[to - 1].size;
     const buf = b - a < 24<<20 ? new Uint8Array(await T.file.slice(a, b).arrayBuffer()) : null;
     for(let i = from; i < to; i++){
@@ -1955,6 +1956,12 @@ async function exportFast(pieces){
           if(bad && mode < modes.length - 1){
             if(cur && !decErr && isBlank(cur)){ cur.close(); cur = null; }
             blanks[mode]++; if(blanks[mode] >= 2 && base <= mode) base = mode + 1;   // falhou de novo: nem tenta mais esta fonte
+            if(modes[mode + 1] === 'hq' && !hq){
+              try { dec.close(); } catch(e){}   // libera o chip de vídeo para fazer a cópia
+              queue.forEach(f => f.close()); queue = []; if(cur){ cur.close(); cur = null; }
+              try { hq = await makeProxy(q => status(`Preparando a imagem deste celular… ${Math.round(q*100)}%`), true); }
+              catch(e){ console.warn(e); modes.splice(mode + 1, 1); blanks.splice(mode + 1, 1); }
+            }
             restart(mode + 1, st); first = true; since = 0; continue;
           }
           if(bad && decErr && !cur && !stale) throw decErr;
@@ -1992,7 +1999,7 @@ async function exportFast(pieces){
 function status(t){ $('status').textContent = t; }
 // ===== Cópia leve para a prévia =====
 // Vídeo pesado (ex.: 4K do iPhone) trava a prévia. Ao abrir, o app faz uma cópia pequena
-// (no máximo 1280 px), com quadro-chave a cada 10 quadros para pular de trecho na hora.
+// (no máximo 854 px), com quadro-chave a cada 10 quadros para pular de trecho na hora.
 // A prévia usa a cópia; a exportação continua usando o vídeo ORIGINAL em qualidade cheia.
 let proxyURL = null, pxFailed = 0, pxFailT = 0;   // falhas seguidas da prévia quadro a quadro (com 3, usa o player de vídeo)
 // depois de 3 falhas usa o player de vídeo, mas só por um tempo: passados 8 s tenta de novo o quadro a quadro
@@ -2074,17 +2081,18 @@ function stillFrame(t){
   };
   const p = stillChain.then(run, run); stillChain = p.catch(() => {}); return p;
 }
-async function makeProxy(onProg){
+// hq = cópia em qualidade cheia, usada só se a exportação não conseguir ler o original (devolve os quadros)
+async function makeProxy(onProg, hq){
   if(!window.VideoDecoder || !window.VideoEncoder || !window.VideoFrame) throw new NoFast('sem WebCodecs');
   const T = await openTrack(srcFile);
   await loadLib('lib/mp4-muxer.js');
-  const sc = Math.min(1, PREVIEW_MAX/Math.max(T.w, T.h));
+  const sc = Math.min(1, (hq ? EXPORT_MAX : PREVIEW_MAX)/Math.max(T.w, T.h));
   const W = Math.round(T.w*sc/2)*2, H = Math.round(T.h*sc/2)*2;
-  const cfg = await pickVideoEnc(W, H); cfg.bitrate = 2.5e6;
+  const cfg = await pickVideoEnc(W, H); cfg.bitrate = hq ? 10e6 : 1.6e6;
   const pc = document.createElement('canvas'); pc.width = W; pc.height = H;
   const px = pc.getContext('2d');
   const target = new Mp4Muxer.ArrayBufferTarget();
-  const mux = new Mp4Muxer.Muxer({target, fastStart: 'in-memory', firstTimestampBehavior: 'strict', video: {codec: 'avc', width: W, height: H, frameRate: 30}});
+  const mux = hq ? {addVideoChunkRaw(){}, finalize(){}} : new Mp4Muxer.Muxer({target, fastStart: 'in-memory', firstTimestampBehavior: 'strict', video: {codec: 'avc', width: W, height: H, frameRate: 30}});
   let fail = null, nOut = 0, lastTs = -1e9, first = true;
   const store = [];
   let cfgOut = null;
@@ -2104,6 +2112,7 @@ async function makeProxy(onProg){
   const S_ = T.samples, tsc = T.ts;
   for(let i = 0; i < S_.length;){
     if(fail) throw fail;
+    if(hq && stopFlag) throw new Error('cancelado');
     if(dec.decodeQueueSize > 4 || enc.encodeQueueSize > 4){ await new Promise(r => setTimeout(r, 4)); continue; }
     const to = Math.min(S_.length, i + 8), a = S_[i].offset, b = S_[to - 1].offset + S_[to - 1].size;
     const buf = b - a < 24<<20 ? new Uint8Array(await srcFile.slice(a, b).arrayBuffer()) : null;
@@ -2120,6 +2129,7 @@ async function makeProxy(onProg){
   try { dec.close(); enc.close(); } catch(e){}
   mux.finalize();
   if(!nOut) throw new Error('cópia vazia');
+  if(hq){ pc.width = pc.height = 0; return {chunks: store, cfg: cfgOut}; }
   pxChunks = store; pxCfg = cfgOut; pc.width = pc.height = 0;
   return URL.createObjectURL(new Blob([target.buffer], {type: 'video/mp4'}));
 }
