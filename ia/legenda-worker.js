@@ -1,4 +1,4 @@
-// Legenda automática: IA de fala (Whisper small) rodando no próprio aparelho.
+// Legenda automática: IA de fala (Whisper base ou small) rodando no próprio aparelho.
 // Tudo vem desta pasta (ia/); nada é enviado para a internet.
 import { pipeline, env } from './transformers.min.js';
 
@@ -11,12 +11,13 @@ env.backends.onnx.wasm.wasmPaths = BASE;
 env.backends.onnx.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
 
 // o arquivo maior da IA vem em 2 partes (limite de tamanho por arquivo); aqui elas são juntadas de novo
-// só a legenda precisa (Whisper small): a rápida (base) errava demais
+// base = simples (automática, ~80 MB); small = mais precisa (só se a pessoa pedir, ~250 MB)
 const MODELOS = {
-  small: { pasta: 'whisper-small', parts: [80000000, 76795750], resto: 92240498 + 2480466 + 282683 + 8000 }
+  base:  { pasta: 'whisper-base',  cache: 'ep-legenda-base-v1',  parts: [27000000, 26712708], resto: 23159167 + 2480466 + 282682 + 8000 },
+  small: { pasta: 'whisper-small', cache: 'ep-legenda-small-v1', parts: [80000000, 76795750], resto: 92240498 + 2480466 + 282683 + 8000 }
 };
 const BIG = 'decoder_model_merged_quantized.onnx';
-let M = MODELOS.small;
+let M = MODELOS.base;
 let got = {};
 const report = () => {
   const n = Object.values(got).reduce((a, b) => a + b, 0);
@@ -26,7 +27,6 @@ const report = () => {
 
 // A IA fica GUARDADA no aparelho (Cache Storage): baixa uma vez só; nas próximas vem direto do celular.
 // Só some se a pessoa limpar os dados do navegador ou apagar o app.
-const CACHE = 'ep-legenda-small-v1';
 async function baixar(url, nome) {
   const r = await fetch(url);
   if (!r.ok) return null;
@@ -45,7 +45,7 @@ env.customCache = {
     const url = key.startsWith('http') ? key : new URL(key, BASE).href;
     if (!url.startsWith(BASE)) return undefined;
     let cache = null;
-    try { cache = await caches.open(CACHE); const hit = await cache.match(url); if (hit) return hit; } catch (e) { cache = null; }
+    try { cache = await caches.open(M.cache); const hit = await cache.match(url); if (hit) return hit; } catch (e) { cache = null; }
     let blob;
     if (url.endsWith(BIG)) {
       // o arquivo maior vem em 2 partes (limite de tamanho por arquivo); aqui elas são juntadas de novo
@@ -81,25 +81,41 @@ async function load() {
 self.onmessage = async e => {
   const m = e.data;
   if (m.type !== 'run') return;
-  M = MODELOS.small;
+  M = MODELOS[m.modelo] || MODELOS.base;
   try {
     postMessage({ type: 'stage', stage: 'load' });
     const run = await load();
     postMessage({ type: 'stage', stage: 'run' });
     const words = [];
-    for (let i = 0; i < m.pieces.length; i++) {
-      const pc = m.pieces[i];
-      const out = await run(pc.audio, {
+    const ouvir = async (audio, off, cortes, nivel) => {
+      const len = audio.length / 16000, ws = [];
+      const out = await run(audio, {
         language: 'portuguese', task: 'transcribe',
         return_timestamps: 'word', chunk_length_s: 30, stride_length_s: 5
       });
       for (const c of out.chunks || []) {
-        const w = (c.text || '').trim();
-        if (!w) continue;
+        const t = (c.text || '').trim();
+        if (!t) continue;
         let [s, en] = c.timestamp || [0, 0];
         if (en == null) en = s + 0.3;
-        words.push({ w, s: pc.offset + s, e: pc.offset + en });
+        ws.push({ w: t, s: off + s, e: off + en });
       }
+      // tempos depois do fim = a IA se perdeu (e costuma largar a última frase): ouve de novo em duas partes
+      const ruins = ws.filter(x => x.s >= off + len - 0.02).length;
+      const dentro = cortes.filter(c => c > off + 0.8 && c < off + len - 0.8);
+      if (nivel < 2 && dentro.length && (!ws.length || ruins > Math.max(1, ws.length * 0.25))) {
+        const meio = off + len / 2, c = dentro.reduce((a, b) => Math.abs(b - meio) < Math.abs(a - meio) ? b : a), k = Math.round((c - off) * 16000);
+        return (await ouvir(audio.slice(0, k), off, dentro, nivel + 1)).concat(await ouvir(audio.slice(k), c, dentro, nivel + 1));
+      }
+      if (ruins > 1) {   // não dá para dividir: espalha as palavras pela duração da fala
+        const tot = ws.reduce((q, x) => q + x.w.length + 1, 0); let ac = 0;
+        ws.forEach(x => { x.s = off + len * ac / tot; ac += x.w.length + 1; x.e = off + len * ac / tot - 0.02; });
+      }
+      return ws;
+    };
+    for (let i = 0; i < m.pieces.length; i++) {
+      const pc = m.pieces[i];
+      for (const x of await ouvir(pc.audio, 0, pc.cortes || [], 0)) words.push({ w: x.w, s: pc.offset + x.s, e: pc.offset + x.e, i });
       postMessage({ type: 'piece', done: i + 1, total: m.pieces.length });
     }
     postMessage({ type: 'done', words });

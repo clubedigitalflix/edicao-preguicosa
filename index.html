@@ -140,7 +140,7 @@
 </style>
 </head>
 <body>
-<header>Edição <span>Preguiçosa</span><small id="ver">V42</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
+<header>Edição <span>Preguiçosa</span><small id="ver">V43</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
 <main>
   <section class="card" id="startCard">
     <label id="pick">
@@ -166,8 +166,9 @@
     <section class="card" id="readyCard">
       <b style="font-size:16px" id="readyTitle">✅ Pronto! Seu vídeo já foi editado.</b>
       <div class="hint" id="readyMsg" style="margin-top:4px"></div>
+      <div class="hint" id="readyCap" style="font-weight:700;color:var(--acc)"></div>
       <div class="hint" id="readyDiag" style="margin-top:4px;font-size:11px;opacity:.7"></div>
-      <div class="hint" style="margin-top:6px">Agora é só: <b>1.</b> assistir na prévia · <b>2.</b> ajustar se quiser (títulos, legenda, logo) · <b>3.</b> tocar em <b>Exportar vídeo</b>, lá embaixo.</div>
+      <div class="hint" style="margin-top:6px">Já entraram os <b>cortes</b>, o <b>zoom</b>, a <b>legenda</b> e a <b>música</b>. Assista, confira a legenda, mude o que quiser e toque em <b>Exportar vídeo</b>, lá embaixo.</div>
       <button class="pri" id="readyPlay" style="width:100%;margin-top:10px">▶ Assistir o vídeo editado</button>
     </section>
     <!-- tudo numa tela só do celular: prévia em cima, vídeo menor, linha do tempo e ouvir trecho logo abaixo -->
@@ -242,12 +243,6 @@
       <h2>💬 Legenda</h2>
       <div class="seg" id="capSeg"><button data-v="nao">Sem legenda</button><button data-v="sim">Com legenda</button></div>
       <div id="capBody" class="hidden">
-        <div id="capAsk" class="hidden">
-          <b>📦 Pacote de legendas: 250 MB</b>
-          <div class="hint" style="margin:6px 0 10px">Para fazer a legenda, o app precisa baixar a IA de legendas uma única vez. Por causa do tamanho, pode demorar um pouco para baixar (use o Wi-Fi). Depois ela fica guardada no seu celular e não baixa de novo. Deseja baixar mesmo assim?</div>
-          <button id="capAskOuvir" style="width:100%;margin:0 0 10px">🔊 Ouvir explicação</button>
-          <div class="row"><button id="capAskYes" class="pri" style="flex:1">Baixar</button><button id="capAskNo" style="flex:1">Agora não</button></div>
-        </div>
         <div id="capCores"></div>
         <label class="f">Tamanho</label>
         <div class="seg" id="capSizeSeg"><button data-v="pequeno">Pequeno</button><button data-v="medio">Médio</button><button data-v="grande">Grande</button></div>
@@ -255,6 +250,17 @@
         <div class="seg" id="capPosSeg"><button data-v="alto">Alto</button><button data-v="meio">Meio</button><button data-v="baixo">Baixo</button></div>
         <div class="hint" id="capStatus"></div>
         <div id="capProg"><i></i></div>
+        <div id="capFalta" class="hidden"><div class="hint">⚠️ Os cortes mudaram e entrou fala que ainda não tem legenda.</div><button id="capFaltaBtn" style="width:100%;margin-top:6px">Atualizar a legenda (apaga suas correções)</button></div>
+        <div id="capMais" class="hidden">
+          <button id="capPrec" style="width:100%;margin-top:10px">✨ Gerar legendas mais precisas</button>
+          <div class="hint" id="capPrecHint" style="margin:6px 0 10px"></div>
+        </div>
+        <div id="capAsk" class="hidden">
+          <b id="capAskTit">📦 Legendas mais precisas: 250 MB</b>
+          <div class="hint" id="capAskTxt" style="margin:6px 0 10px"></div>
+          <button id="capAskOuvir" style="width:100%;margin:0 0 10px">🔊 Ouvir explicação</button>
+          <div class="row"><button id="capAskYes" class="pri" style="flex:1">Baixar</button><button id="capAskNo" style="flex:1">Agora não</button></div>
+        </div>
         <div id="capEdit" class="hidden">
           <div class="hint">Cada campo é uma frase que aparece no vídeo, na ordem. Toque e corrija: o vídeo muda junto.</div>
           <div id="capList"></div>
@@ -313,7 +319,7 @@ const TITLE_DUR = 4;   // segundos padrão do título (você ajusta em cada um c
 const HOP = 0.01;
 
 // ---------- settings (persisted) ----------
-const DEF = {v:6, mus:'nao', musId:'', mvol:5, speed:'1', cut:'medio', pause:0.5, zoom:'medio', style:'faixa', tsize:'medio', cap:'nao', capsize:'medio', cappos:'meio', capcol:'classica', tpos:'topo', lpos:'tr', lsize:18, logo:null};
+const DEF = {v:6, mus:'sim', musId:'', mvol:5, speed:'1', cut:'medio', pause:0.5, zoom:'medio', style:'faixa', tsize:'medio', cap:'sim', capsize:'medio', cappos:'meio', capcol:'classica', tpos:'topo', lpos:'tr', lsize:18, logo:null};
 let S = Object.assign({}, DEF);
 try { Object.assign(S, JSON.parse(localStorage.getItem('ei-settings') || '{}')); } catch(e){}
 if(![2,3,4,5,6].includes(S.v)){ S.cut = 'medio'; S.pause = 0.25; }
@@ -325,6 +331,7 @@ if(!S.v7){ S.v7 = 1; S.pause = Math.max(+S.pause || 0, 0.5); }
 if(!S.v8){ S.v8 = 1; S.mvol = 3; }   // música padrão bem baixinha (3%)
 if(!S.v9){ S.v9 = 1; S.mvol = 5; S.cappos = 'meio'; }   // novos padrões: música 5%, legenda no meio
 if(!S.v10){ S.v10 = 1; S.cap = 'nao'; }   // começa sem legenda (ela pede para baixar o pacote de 250 MB)
+if(!S.v11){ S.v11 = 1; S.cap = 'sim'; S.mus = 'sim'; S.musFix = false; S.musId = ''; }   // modo automático: legenda simples e música já entram sozinhas
 const save = () => { try { localStorage.setItem('ei-settings', JSON.stringify(S)); } catch(e){} };
 
 // ---------- state ----------
@@ -476,7 +483,7 @@ async function loadFile(f){
   await new Promise(r => setTimeout(r, 30));
   titles = []; cursor = 0; manual = []; angles = []; capReset(); fineHide();
   compute();
-  paintCap();
+  paintCap(); musAuto(true);
   work(1, 'Pronto!'); busyMark(null);
   const red = duration - outDur;
   $('readyTitle').textContent = !audioOk ? '⚠️ Não consegui cortar este vídeo' : segs.length > 1 ? '✅ Pronto! Seu vídeo já foi editado.' : '⚠️ Nenhum corte foi feito';
@@ -1227,16 +1234,23 @@ const MUSICAS = [   // músicas próprias do app, criadas no Suno (detalhes em m
   {id: 'groovy-morning-lo-fi', nome: 'Groovy Morning', estilo: 'lo-fi, calma', arquivo: 'musicas/groovy-morning-lo-fi.mp3'},
   {id: 'focus-flow', nome: 'Focus Flow', estilo: 'foco', arquivo: 'musicas/focus-flow.mp3'},
 ];
-let musBuf = null, musName = '', musPrev = null;
+let musVez = 0, musBuf = null, musName = '', musPrev = null, musWait = null;
 const musOn = () => S.mus === 'sim' && !!musBuf;
 async function musDecode(arrayBuf){
   ensureAudio();
   return await new Promise((res, rej) => { const p = actx.decodeAudioData(arrayBuf, res, rej); if(p && p.then) p.then(res, rej); });
 }
+// música automática: uma diferente a cada vídeo; se a pessoa escolher uma, fica nela (musFix)
+function musAuto(novo){
+  if(S.mus !== 'sim') return;
+  if(S.musFix && S.musId === 'celular'){ if(musBuf) return; S.musFix = false; }   // a do celular não fica guardada: volta a alternar
+  if(!S.musFix && (novo || !S.musId || !MUSICAS.some(m => m.id === S.musId))) S.musId = MUSICAS[(MUSICAS.findIndex(m => m.id === S.musId) + 1) % MUSICAS.length].id;
+  save(); return musWait = musLoad(S.musId);
+}
 async function musLoad(id){
-  const m = MUSICAS.find(x => x.id === id); if(!m) return;
+  const m = MUSICAS.find(x => x.id === id), vez = ++musVez; if(!m) return;
   $('musInfo').textContent = 'Carregando a música…';
-  try { musBuf = await musDecode(await (await fetch(m.arquivo)).arrayBuffer()); musName = m.nome; S.musId = id; save(); $('musInfo').textContent = `Tocando no vídeo: ${m.nome}`; }
+  try { const nb = await musDecode(await (await fetch(m.arquivo)).arrayBuffer()); if(vez !== musVez) return; musBuf = nb; musName = m.nome; S.musId = id; save(); $('musInfo').textContent = `Tocando no vídeo: ${m.nome}`; }
   catch(e){ musBuf = null; $('musInfo').textContent = 'Não consegui abrir essa música.'; }
   musPaint(); if(!running && duration) showStill(cursor);
 }
@@ -1244,10 +1258,14 @@ function musStopPrev(){ if(musPrev){ try { musPrev.stop(); } catch(e){} musPrev 
 function musPaint(){
   $('musBody').classList.toggle('hidden', S.mus !== 'sim');
   const box = $('musList'); box.innerHTML = '';
+  { const row = document.createElement('div'); row.className = 'musRow';
+    const b = document.createElement('button'); b.className = 'pick' + (S.musFix ? '' : ' on'); b.textContent = (S.musFix ? '' : '✓ ') + '🔀 Alternar: uma diferente a cada vídeo';
+    b.onclick = () => { S.musFix = false; save(); if(S.musId === 'celular') musAuto(true); else musPaint(); };
+    row.append(b); box.appendChild(row); }
   MUSICAS.forEach(m => {
     const row = document.createElement('div'); row.className = 'musRow';
     const pick = document.createElement('button'); pick.className = 'pick' + (S.musId === m.id && musBuf ? ' on' : ''); pick.textContent = (S.musId === m.id && musBuf ? '✓ ' : '') + m.nome + (m.estilo ? ' · ' + m.estilo : '');
-    pick.onclick = () => musLoad(m.id);
+    pick.onclick = () => { S.musFix = true; musWait = musLoad(m.id); };
     const ouv = document.createElement('button'); ouv.className = 'ouvir'; ouv.textContent = '▶'; ouv.setAttribute('aria-label', 'Ouvir ' + m.nome);
     ouv.onclick = async () => {
       const was = ouv.textContent === '■'; musStopPrev(); if(was) return;
@@ -1342,43 +1360,72 @@ const kept = t => segs.some(g => t >= g.s && t < g.e);
 const norm = w => w.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\p{L}\p{N}]/gu, '');
 function capReset(){
   capWords = []; capGroups = []; $('capText').value = ''; capShowText = ''; capManual = false;
+  capTried = false; capCover = [];
   if(capWorker){ capWorker.terminate(); capWorker = null; capBusy = false; }
   $('capStatus').textContent = ''; $('capProg').style.display = 'none';
 }
-let capWorker = null, capBusy = false, capShowText = '', capManual = false;
+let capWorker = null, capBusy = false, capShowText = '', capManual = false, capTried = false, capCover = [];   // capTried: já gerou (ou falhou) neste vídeo, não tenta sozinho de novo
 function paintCap(){
   const on = S.cap === 'sim';
   $('capBody').classList.toggle('hidden', !on);
   $('capEdit').classList.toggle('hidden', !on || !capWords.length);
-  if(on && !capWords.length && !capBusy && duration) capStartOrAsk();
+  if(!on) $('readyCap').textContent = '';
+  $('capMais').classList.toggle('hidden', !on || !capWords.length || capBusy);
+  const prec = capMod === 'small';
+  $('capPrec').textContent = prec ? 'Voltar para a legenda simples' : '✨ Gerar legendas mais precisas';
+  $('capPrecHint').textContent = prec ? 'Você está usando as legendas mais precisas. Elas já estão guardadas no celular e entram sozinhas nos próximos vídeos.'
+    : 'Erra menos palavras, nomes e números. É um pacote pesado (250 MB), mas só baixa na primeira vez: nos próximos vídeos já entra essa versão. Apaga as correções que você fez.';
+  capFaltaVer();
+  if(on && !capWords.length && !capBusy && !capTried && duration) capStartOrAsk();
   if(!on){ $('capAsk').classList.add('hidden'); avisoStop(); }
 }
-// pedaços de até ~28 s de fala (só o que fica no vídeo), cortados nas pausas
+// pedaços de até ~28 s só com a fala que fica no vídeo, uma frase colada na outra: com as pausas no meio
+// a IA simples se perdia nos tempos. "partes" guarda de onde veio cada trecho, para voltar ao tempo do vídeo.
 function capPieces(){
-  const out = [], S0 = 16000, pad = 0.15;
-  let cur = null;
+  const S0 = 16000, r = rawSr / S0, out = []; let cur = null;
   const push = () => { if(cur) out.push(cur); cur = null; };
-  for(const g of segs){
-    let s = g.s;
-    while(s < g.e){
-      const e = Math.min(g.e, s + 28);
-      if(cur && e - cur.s <= 28) cur.e = e; else { push(); cur = {s, e}; }
-      s = e;
+  segs.forEach((g, gi) => {
+    const a0 = Math.max(gi ? (segs[gi-1].e + g.s)/2 : 0, g.s - 0.1), b0 = Math.min(gi + 1 < segs.length ? (g.e + segs[gi+1].s)/2 : duration, g.e + 0.15);
+    for(let a = a0; a < b0 - 0.02;){
+      const b = Math.min(b0, a + 28);
+      if(!cur || cur.len + b - a > 28.5){ push(); cur = {len: 0, partes: []}; }
+      cur.partes.push({o: cur.len, s: a, d: b - a, g}); cur.len += b - a; a = b;
     }
-  }
+  });
   push();
   return out.map(p => {
-    const a = Math.max(0, p.s - pad), b = Math.min(duration, p.e + pad), n = Math.round((b - a)*S0);
-    const audio = new Float32Array(n), r = rawSr / S0;
-    for(let i=0;i<n;i++){ const x = (a*S0 + i)*r, k = Math.floor(x), f = x - k; audio[i] = (rawPcm[k] || 0)*(1-f) + (rawPcm[k+1] || 0)*f; }
-    return {offset: a, audio};
+    const audio = new Float32Array(Math.round(p.len*S0));
+    for(const q of p.partes){
+      const i0 = Math.round(q.o*S0), n = Math.min(audio.length - i0, Math.round(q.d*S0));
+      for(let i = 0; i < n; i++){ const x = (q.s*S0 + i)*r, k = Math.floor(x), f = x - k, fd = Math.min(1, i/80, (n - i)/80); audio[i0 + i] = ((rawPcm[k] || 0)*(1-f) + (rawPcm[k+1] || 0)*f)*fd; }
+    }
+    return {offset: 0, audio, partes: p.partes, len: p.len};
   });
 }
+// tempos da IA (no áudio colado) → tempos do vídeo original
+function capTempos(words, pieces){
+  const out = [];
+  pieces.forEach((p, pi) => {
+    const ws = words.filter(x => x.i === pi); if(!ws.length) return;
+    // a IA às vezes devolve tempos impossíveis (várias palavras no mesmo instante ou depois do fim):
+    // nesse pedaço, divide o tempo da fala entre as palavras, pelo tamanho de cada uma
+    let ruins = 0, longa = false; ws.forEach((x, i) => { if(x.s >= p.len - 0.02 || (i && x.s <= ws[i-1].s + 0.01)) ruins++; if(i && x.s - ws[i-1].s > 4) longa = true; });
+    if(longa || ruins > Math.max(1, ws.length*0.25)){
+      const tot = ws.reduce((q, x) => q + x.w.length + 1, 0); let ac = 0;
+      ws.forEach(x => { x.s = p.len*ac/tot; ac += x.w.length + 1; x.e = p.len*ac/tot - 0.02; });
+    }
+    for(const x of ws){
+      const q = p.partes.find(q => x.s < q.o + q.d - 0.03) || p.partes[p.partes.length - 1];
+      let s = q.s + Math.max(0, x.s - q.o), e = q.s + Math.min(q.d, x.e - q.o);
+      s = clamp(s, q.g.s, q.g.e - 0.08); e = clamp(e, s + 0.06, q.g.e);
+      out.push({w: x.w, s, e});
+    }
+  });
+  return out;
+}
 // a IA da legenda já está guardada no celular? (baixada antes)
-const IA_CACHE = 'ep-legenda-small-v1';
-const IA_FILES = ['ia/whisper-small/onnx/encoder_model_quantized.onnx', 'ia/whisper-small/onnx/decoder_model_merged_quantized.onnx'];
-async function iaGuardada(){
-  try { const c = await caches.open(IA_CACHE); for(const f of IA_FILES){ if(!(await c.match(new URL(f, location.href).href))) return false; } return true; }
+async function iaGuardada(mod){
+  try { const c = await caches.open(`ep-legenda-${mod}-v1`); for(const f of ['encoder_model_quantized.onnx', 'decoder_model_merged_quantized.onnx']){ if(!(await c.match(new URL(`ia/whisper-${mod}/onnx/${f}`, location.href).href))) return false; } return true; }
   catch(e){ return false; }
 }
 // áudio do aviso: a explicação gravada toca sozinha quando o aviso aparece (depois de um toque)
@@ -1390,30 +1437,60 @@ avisoAud.onpause = avisoAud.onended = avisoBtn;
 function avisoPlay(){ try { avisoAud.currentTime = 0; } catch(e){} avisoAud.muted = false; const p = avisoAud.play(); if(p) p.catch(avisoBtn); avisoBtn(); }
 function avisoStop(){ if(!avisoAud) return; if(!avisoAud.paused) avisoAud.pause(); avisoAud.muted = false; avisoBtn(); }
 $('capAskOuvir').onclick = () => (avisoAud.paused || avisoAud.muted) ? avisoPlay() : avisoStop();
-let capAskOk = false;
-async function capStartOrAsk(){
-  // ainda dentro do toque: já "destrava" o áudio no iPhone (mudo), antes de conferir se a IA está guardada
-  const gesto = !capAskOk && navigator.userActivation && navigator.userActivation.isActive;
-  if(gesto && avisoAud.paused){ avisoAud.muted = true; const p = avisoAud.play(); if(p) p.catch(() => {}); }
-  if(capAskOk || await iaGuardada()){ avisoStop(); $('capAsk').classList.add('hidden'); if(S.cap === 'sim' && !capWords.length && !capBusy) genCaptions(); return; }
-  if(S.cap !== 'sim'){ avisoStop(); return; }
-  $('capAsk').classList.remove('hidden'); $('capStatus').textContent = '';
-  if(gesto) avisoPlay(); else avisoBtn();
+// Legenda simples (base, ~80 MB): entra sozinha. Mais precisa (small, 250 MB): só se a pessoa pedir; depois vira a padrão dela.
+var capMod = 'base', capAskMod = null;
+const internetMovel = () => { const c = navigator.connection; return !!c && (c.type === 'cellular' || c.saveData); };   // só o Android informa
+function capAskShow(mod, gesto){
+  capAskMod = mod; const p = mod === 'small';
+  $('capAskTit').textContent = p ? '📦 Legendas mais precisas: 250 MB' : '📦 Pacote de legendas: 80 MB';
+  $('capAskTxt').textContent = p ? 'Por causa do tamanho, pode demorar um pouco para baixar (use o Wi-Fi). Depois fica guardado no seu celular e não baixa de novo. Deseja baixar mesmo assim?'
+    : 'Você está na internet do celular, fora do Wi-Fi. O pacote baixa uma única vez e fica guardado no celular. Baixar agora?';
+  $('capAskOuvir').classList.toggle('hidden', !p);
+  $('capAsk').classList.remove('hidden');
+  if(p && gesto) avisoPlay(); else avisoStop();
 }
-$('capAskYes').onclick = async () => {
-  avisoStop(); capAskOk = true; $('capAsk').classList.add('hidden');
-  try { if(navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch(e){}   // pede para o celular não apagar
-  if(S.cap === 'sim' && !capWords.length && !capBusy && duration) genCaptions();
+async function capStartOrAsk(){
+  capTried = true;
+  const temSmall = await iaGuardada('small');
+  if(S.capmod == null && temSmall) S.capmod = 'small';   // já tinha baixado a precisa: continua com ela
+  const mod = S.capmod === 'small' && temSmall ? 'small' : 'base';
+  if(mod === 'base' && internetMovel() && !(await iaGuardada('base'))){ if(S.cap === 'sim') capAskShow('base'); return; }
+  if(S.cap === 'sim' && !capWords.length && !capBusy) genCaptions(mod);
+}
+$('capPrec').onclick = async () => {
+  if(capBusy || exporting) return;
+  if(capMod === 'small'){ S.capmod = 'base'; save(); genCaptions('base'); return; }
+  // ainda dentro do toque: já "destrava" o áudio no iPhone (mudo), antes de conferir se a IA está guardada
+  if(avisoAud.paused){ avisoAud.muted = true; const p = avisoAud.play(); if(p) p.catch(() => {}); }
+  if(await iaGuardada('small')){ avisoStop(); genCaptions('small'); return; }
+  capAskShow('small', true);
 };
-$('capAskNo').onclick = () => { avisoStop(); $('capAsk').classList.add('hidden'); $('capSeg').querySelector('[data-v=nao]').click(); };
+$('capAskYes').onclick = () => { avisoStop(); $('capAsk').classList.add('hidden'); if(S.cap === 'sim' && !capBusy && duration) genCaptions(capAskMod); };
+$('capAskNo').onclick = () => { avisoStop(); $('capAsk').classList.add('hidden'); if(capAskMod === 'base') $('capStatus').textContent = 'Este vídeo ficou sem legenda. Para gerar, toque em “Com legenda”.'; };
+// o andamento da legenda também aparece no quadro "Pronto!", lá em cima
+new MutationObserver(() => { $('readyCap').textContent = S.cap === 'sim' ? $('capStatus').textContent.replace('Confira as frases abaixo.', 'Confira as frases na parte Legenda.') : ''; }).observe($('capStatus'), {childList: true, characterData: true, subtree: true});
+// cortes mudados depois da legenda: avisa se entrou fala que não foi ouvida pela IA
+function capFaltaVer(){
+  let falta = false;
+  if(S.cap === 'sim' && capWords.length && !capBusy && capCover.length) for(const g of segs){
+    let t = g.s;
+    for(const c of capCover){ if(c.e <= t) continue; if(c.s >= g.e) break; if(c.s - t > 0.8) falta = true; t = Math.max(t, c.e); }
+    if(g.e - t > 0.8) falta = true;
+  }
+  $('capFalta').classList.toggle('hidden', !falta);
+}
+function capRefaz(mod){ if(capBusy || exporting) return; capManual = false; genCaptions(mod); }
+$('capFaltaBtn').onclick = () => capRefaz(capMod);
 function genCaptions(modelo){
-  modelo = 'small';   // só a legenda precisa (a rápida errava demais e dava trabalho corrigir)
   if(!rawPcm){ $('capStatus').textContent = 'Não foi possível ler o áudio deste vídeo.'; return; }
-  capBusy = true; $('capStatus').classList.add('capBusy');
+  capTried = true; capBusy = true; $('capStatus').classList.add('capBusy');
+  $('capMais').classList.add('hidden'); $('capAsk').classList.add('hidden'); $('capFalta').classList.add('hidden');
+  const cover = segs.map(g => ({s: g.s, e: g.e}));
+  try { if(navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch(e){}   // pede para o celular não apagar
   const st = $('capStatus'), pr = $('capProg'), bar = pr.firstElementChild;
   st.textContent = 'Preparando a IA…'; pr.style.display = 'block'; bar.style.width = '0%';
   let w;
-  try { w = capWorker = new Worker('ia/legenda-worker.js', {type: 'module'}); }
+  try { w = capWorker = new Worker('ia/legenda-worker.js?v=43c', {type: 'module'}); }
   catch(err){ capBusy = false; pr.style.display = 'none'; $('capStatus').classList.remove('capBusy'); st.textContent = 'Este aparelho não consegue rodar a IA da legenda.'; return; }
   const pieces = capPieces();
   w.onmessage = e => {
@@ -1423,17 +1500,19 @@ function genCaptions(modelo){
     else if(m.type === 'piece'){ st.textContent = `⏳ Gerando as legendas… aguarde um momento (parte ${m.done} de ${m.total}).`; bar.style.width = (m.done/m.total*100).toFixed(1) + '%'; }
     else if(m.type === 'done'){
       capBusy = false; pr.style.display = 'none'; $('capStatus').classList.remove('capBusy'); w.terminate(); capWorker = null;
-      capWords = m.words.filter(x => kept((x.s + x.e)/2)); capFixCase();
+      capMod = modelo; if(modelo === 'small'){ S.capmod = 'small'; save(); }
+      capManual = false; capCover = cover;
+      capWords = capTempos(m.words, pieces); window.__eiIA = m.words; capFixCase();
       st.textContent = capWords.length ? '✅ Legenda pronta. Confira as frases abaixo.' : 'Não encontrei fala para legendar.';
       capShowText = ''; capRefresh(); paintCap(); showStill(cursor);
     }
     else if(m.type === 'error'){
       capBusy = false; pr.style.display = 'none'; $('capStatus').classList.remove('capBusy'); w.terminate(); capWorker = null;
-      console.warn(m.msg); st.textContent = 'Não foi possível gerar a legenda neste aparelho. Tente de novo com o Wi-Fi ligado.';
+      console.warn(m.msg); paintCap(); st.textContent = 'Não foi possível gerar a legenda neste aparelho. Tente de novo com o Wi-Fi ligado.';
     }
   };
   w.onerror = ev => { ev.preventDefault && ev.preventDefault(); if(!capBusy) return; capBusy = false; pr.style.display = 'none'; $('capStatus').classList.remove('capBusy'); capWorker = null; st.textContent = 'A IA da legenda não está disponível neste link. Use o app pelo endereço oficial para gerar a legenda.'; };
-  w.postMessage({type: 'run', modelo, pieces}, pieces.map(p => p.audio.buffer));
+  w.postMessage({type: 'run', modelo, pieces: pieces.map(p => ({offset: 0, audio: p.audio, cortes: p.partes.map(q => q.o)}))}, pieces.map(p => p.audio.buffer));
 }
 const capVisible = () => capWords.filter(x => kept((x.s + x.e)/2));
 function capTextOf(list){ return list.map((x, i) => x.w + (i === list.length-1 ? '' : x.br ? '\n' : ' ')).join(''); }
@@ -1520,6 +1599,7 @@ $('capList').addEventListener('input', e => { const inp = e.target.closest('inpu
 $('capList').addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); e.target.blur(); } });
 $('capList').addEventListener('focusout', () => setTimeout(() => { if(!capListBusy()){ capRefresh(); } }, 60));
 function capRefresh(){
+  capFaltaVer();
   if(!capWords.length){ capGroups = []; renderCapList(); return; }
   capFixCase();
   capGroups = buildCapGroups();
@@ -1574,7 +1654,7 @@ function drawCaption(outT){
   });
   ctx.restore();
 }
-bindSeg('capSeg', 'cap', () => { paintCap(); showStill(cursor); });
+bindSeg('capSeg', 'cap', () => { if(!capWords.length) capTried = false; paintCap(); showStill(cursor); });
 bindSeg('capSizeSeg', 'capsize', () => { capGroups = buildCapGroups(); showStill(cursor); });
 bindSeg('capPosSeg', 'cappos', () => showStill(cursor));
 // cores da legenda: a clássica (branca com contorno) + as mesmas cores dos títulos
@@ -1589,7 +1669,7 @@ function paintCapCores(){
 $('capCores').onclick = e => { const b = e.target.closest('button'); if(!b) return; S.capcol = b.dataset.c; save(); paintCapCores(); showStill(cursor); };
 paintCapCores();
 paintCap();
-$('capRedo').onclick = () => { if(capBusy) return; capManual = false; capWords = []; capGroups = []; capShowText = ''; $('capText').value = ''; paintCap(); };
+$('capRedo').onclick = () => capRefaz(capMod);
 $('capText').addEventListener('input', () => { capApplyText($('capText').value); capShowText = $('capText').value; if(!running) showStill(cursor); });
 $('capText').addEventListener('blur', () => { capShowText = ''; capRefresh(); });
 // tocar numa palavra do texto mostra aquele momento na prévia
@@ -1635,16 +1715,16 @@ $('vidPlay').onclick = e => { e.stopPropagation(); vidToggle(); };
 // ---------- settings bindings ----------
 const refresh = () => { compute(); showStill(snapSrc(cursor)); };
 bindSeg('cutSeg', 'cut', refresh);
-bindSeg('musSeg', 'mus', () => { musStopPrev(); musPaint(); if(S.mus === 'sim' && !musBuf && S.musId) musLoad(S.musId); });
+bindSeg('musSeg', 'mus', () => { musStopPrev(); musPaint(); if(S.mus === 'sim' && !musBuf && duration) musAuto(false); });
 $('musVol').addEventListener('input', () => { S.mvol = +$('musVol').value; $('musVolLbl').textContent = S.mvol + '%'; save(); });
 $('musFile').addEventListener('change', async e => {
   const f = e.target.files[0]; if(!f) return; e.target.value = '';
   $('musInfo').textContent = 'Carregando a música…';
-  try { musBuf = await musDecode(await f.arrayBuffer()); musName = f.name.replace(/\.[^.]+$/, ''); S.musId = 'celular'; $('musInfo').textContent = `Tocando no vídeo: ${musName} (do seu celular)`; }
+  try { musBuf = await musDecode(await f.arrayBuffer()); musName = f.name.replace(/\.[^.]+$/, ''); S.musId = 'celular'; S.musFix = true; save(); $('musInfo').textContent = `Tocando no vídeo: ${musName} (do seu celular)`; }
   catch(err){ $('musInfo').textContent = 'Não consegui abrir esse arquivo de música. Tente um MP3 ou M4A.'; }
   musPaint();
 });
-musPaint(); if(S.mus === 'sim' && S.musId && S.musId !== 'celular') musLoad(S.musId);
+musPaint();
 bindSeg('speedSeg', 'speed', () => { refresh(); if(SPD() !== 1) setTimeout(() => audioAt(SPD()), 30); });
 bindSeg('zoomSeg', 'zoom', () => { angles = []; renderUI(); showStill(cursor); });
 bindSeg('lposSeg', 'lpos', () => showStill(cursor));
@@ -2522,8 +2602,18 @@ window.__eiTela = () => !!wakeLock;
 telaLigada();
 document.addEventListener('visibilitychange', telaLigada);
 document.addEventListener('pointerup', telaLigada);
+let expWait = false;
 $('expBtn').onclick = async () => {
+  if(expWait){ expWait = false; return; }
   if(running){ stopFlag = true; return; }
+  // legenda ainda sendo gerada: espera terminar e exporta sozinho (tocar de novo cancela)
+  if(S.cap === 'sim' && capBusy){
+    expWait = true; const deste = srcFile; $('expBtn').textContent = 'Cancelar';
+    while(expWait && capBusy && S.cap === 'sim'){ status('Terminando a legenda… o vídeo exporta sozinho em seguida.'); await new Promise(r => setTimeout(r, 300)); }
+    const vai = expWait; expWait = false; status(''); $('expBtn').textContent = 'Exportar vídeo';
+    if(!vai || running || srcFile !== deste) return;
+  }
+  if(musWait) await musWait;
   if(!window.MediaRecorder){ $('status').textContent = 'Este navegador não consegue exportar vídeo. Tente o Chrome atualizado.'; return; }
   await telaLigada();
   const t0 = performance.now();
