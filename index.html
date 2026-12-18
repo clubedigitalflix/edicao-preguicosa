@@ -58,6 +58,10 @@
   .trecho{flex-wrap:wrap;padding:8px;margin:0 -8px;border-radius:10px;transition:background .15s}
   .trecho.editing{background:rgba(255,77,94,.13);box-shadow:inset 0 0 0 1.5px rgba(255,77,94,.6)}
   .tbox{flex-basis:100%;margin-top:8px;padding:8px;border:1px solid var(--line);border-radius:10px;background:#12151b}
+  .tbox .tsizes{flex-wrap:nowrap}
+  .tbox .tsizes span{flex:0 0 58px}
+  .tbox .tsizes button{flex:1;min-width:0;padding-left:4px;padding-right:4px;font-size:13px}
+  .tbox .tstyles button{min-width:0;padding-left:2px;padding-right:2px;font-size:12px}
   .tbox .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:13px;color:var(--mut)}
   .tbox .top button{padding:5px 9px;font-size:13px}
   #musList{display:flex;flex-direction:column;gap:6px;margin-top:10px}
@@ -133,7 +137,7 @@
 </style>
 </head>
 <body>
-<header>Edição <span>Preguiçosa</span><small id="ver">V39</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
+<header>Edição <span>Preguiçosa</span><small id="ver">V40</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
 <main>
   <section class="card" id="startCard">
     <label id="pick">
@@ -201,19 +205,18 @@
       <input type="range" id="pause" min="0.1" max="1" step="0.05">
     </section>
 
-    <section class="card sec alt" style="--sc:#3dc8ff">
-      <h2>🎬 Trechos: títulos e zoom</h2>
-      <div class="hint" style="margin:0 0 8px">Toque em ▶ para ouvir cada trecho e em + para pôr um título nele. O zoom alterna entre perto e longe: 1 troca em trechos de até 5 s, a cada 3 s em trechos de 6 a 9 s, a cada 5 s de 10 a 20 s e a cada 7 s acima disso, sempre numa pausa da fala.</div>
-      <label class="f" style="margin-top:0">Zoom</label>
+    <section class="card sec alt" style="--sc:#ff6fae">
+      <h2>🔍 Zoom do vídeo</h2>
+      <div class="hint" style="margin:0 0 8px">Aproxima e afasta a imagem sozinho, nas pausas da fala. Não muda o tamanho dos títulos.</div>
       <div class="seg" id="zoomSeg">
         <button data-v="nenhum">Nenhum</button><button data-v="suave">Suave</button><button data-v="medio">Médio</button><button data-v="grande">Grande</button>
       </div>
-      <div style="height:6px"></div>
+    </section>
+
+    <section class="card sec" style="--sc:#3dc8ff">
+      <h2>🎬 Títulos nos trechos</h2>
+      <div class="hint" style="margin:0 0 8px">Toque em ▶ para ouvir cada trecho e em + para pôr um título nele.</div>
       <div id="sugg"></div>
-      <label class="f">Posição dos títulos</label>
-      <div class="seg" id="tposSeg">
-        <button data-v="topo">Topo</button><button data-v="meio">Meio</button><button data-v="baixo">Baixo</button>
-      </div>
     </section>
 
 
@@ -358,7 +361,10 @@ $('newBtn').onclick = () => { stopFlag = true; $('file').click(); };
 $('newTop').onclick = $('newEnd').onclick = () => { if(exporting) return; stopFlag = true; $('file').click(); };
 
 // prévia em resolução menor (mais leve no celular); exportação em resolução cheia
-const PREVIEW_MAX = 854, EXPORT_MAX = 1920;   // prévia em 480p (leve para celular antigo); o vídeo exportado sai em qualidade cheia
+const ANDROID = /Android/i.test(navigator.userAgent);
+let PREVIEW_MAX = 854;
+try { if(localStorage.getItem('ep-leve')) PREVIEW_MAX = 640; } catch(e){}   // este celular já engasgou na prévia: usa uma cópia ainda menor
+const EXPORT_MAX = 1920;   // prévia em 480p (leve para celular antigo); o vídeo exportado sai em qualidade cheia
 function setRes(max, w0, h0){
   const vw = w0 || video.videoWidth || 1080, vh = h0 || video.videoHeight || 1920, sc = Math.min(1, max/Math.max(vw, vh));
   const w = Math.round(vw*sc/2)*2, h = Math.round(vh*sc/2)*2;
@@ -794,9 +800,16 @@ function zoomAt(outT){
   for(const b of zplan){ if(b.t <= outT + 1e-6) z = b.z; else break; }
   return z;
 }
+// desenha o quadro já em pé no retângulo (muitos celulares gravam deitado e só marcam "girar 90°" no arquivo)
+function drawRot(c, img, rot, x, y, w, h){
+  if(!rot){ c.drawImage(img, x, y, w, h); return; }
+  const side = rot % 180 !== 0, a = side ? h : w, b = side ? w : h;
+  c.save(); c.translate(x + w/2, y + h/2); c.rotate(rot*Math.PI/180); c.drawImage(img, -a/2, -b/2, a, b); c.restore();
+}
 function draw(srcT, outT, k){
-  const img = frameSrc || video;
-  const W = cv.width, H = cv.height, vw = frameSrc ? frameSrc.displayWidth : video.videoWidth, vh = frameSrc ? frameSrc.displayHeight : video.videoHeight;
+  const img = frameSrc ? frameSrc.img || frameSrc : video, rot = frameSrc && frameSrc.rot || 0;   // rot: quadro do arquivo original gravado deitado
+  const W = cv.width, H = cv.height, fw = frameSrc ? frameSrc.displayWidth : video.videoWidth, fh = frameSrc ? frameSrc.displayHeight : video.videoHeight;
+  const vw = rot % 180 ? fh : fw, vh = rot % 180 ? fw : fh;
   const g = segs[k] || segs[0];
   const z = 1 + zoomAt(outT);
   const act = activeTitle(outT);
@@ -805,7 +818,7 @@ function draw(srcT, outT, k){
   const sx = clamp(vw*0.5 - sw/2, 0, vw - sw), sy = clamp(vh*0.42 - sh/2, 0, vh - sh);
   ctx.fillStyle = '#000'; ctx.fillRect(0,0,W,H);
   // desenha o quadro inteiro ampliado e deixa a borda da tela cortar (o iPhone ignora o recorte de quadros do decodificador)
-  try { const k = W/sw; ctx.drawImage(img, -sx*k, -sy*(H/sh), vw*k, vh*(H/sh)); } catch(e){}
+  try { const k = W/sw; drawRot(ctx, img, rot, -sx*k, -sy*(H/sh), vw*k, vh*(H/sh)); } catch(e){}
   if(logoImg){
     const lw = W*S.lsize/100, lh = lw*logoImg.height/logoImg.width, m = W*0.04;
     const x = S.lpos[1] === 'l' ? m : W - m - lw, y = S.lpos[0] === 't' ? m : H - m - lh;
@@ -852,7 +865,9 @@ function drawTitle(t, tl0){
   let fs = Math.round(Math.min(W, H*0.62)*0.09*TS), lines;
   for(let i=0;i<6;i++){ ctx.font = `900 ${fs}px "Arial Black","Helvetica Neue",Arial,sans-serif`; lines = wrap(text, W*0.84); if(lines.length <= 3) break; fs = Math.round(fs*0.85); }
   const lh = fs*1.12, blockH = lines.length*lh;
-  const cy = H*({topo:0.22, meio:0.5, baixo:0.76}[S.tpos] || 0.22);
+  // em cima e embaixo ficam perto do centro; embaixo desvia da legenda quando ela está no meio
+  const low = S.cap === 'sim' && capGroups.length && S.cappos === 'meio' ? 0.78 : 0.68;
+  const cy = H*({topo:0.32, meio:0.5, baixo:low}[t.pos] || 0.32);
   ctx.save();
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
   const y0 = cy - blockH/2 + lh/2;
@@ -1104,7 +1119,7 @@ $('undoCut').onclick = async () => {
 // ---------- titles UI ----------
 function addTitle(src){
   if(exporting) return;
-  const t = {id: nextId++, src, text: '', style: S.style, col: 'bp', size: S.tsize || 'medio'};
+  const t = {id: nextId++, src, text: '', style: S.style, col: 'bp', size: S.tsize || 'medio', pos: S.tpos || 'topo'};
   titles.push(t); titles.sort((a,b) => a.src - b.src);
   renderUI();
   const inp = document.querySelector(`[data-tid="${t.id}"] input`);
@@ -1113,6 +1128,7 @@ function addTitle(src){
 }
 document.addEventListener('pointerdown', e => { if(!e.target.closest('.tbox')) document.querySelectorAll('.trecho.editing').forEach(r => r.classList.remove('editing')); });
 const ESTILOS = [['faixa','Faixa'], ['elegante','Elegante'], ['impacto','Impacto'], ['neon','Neon']];
+const POSICOES = [['topo','Em cima'], ['meio','No meio'], ['baixo','Embaixo']];
 const TAMANHOS = [['pequeno','Pequeno'], ['medio','Médio'], ['grande','Grande']];
 function titleBox(t, row){
   const d = document.createElement('div'); d.className = 'tbox'; d.dataset.tid = t.id;
@@ -1121,7 +1137,8 @@ function titleBox(t, row){
       <div class="durs"><button data-d="-1">−</button><div><b class="dv"></b><small class="dn"></small></div><button data-d="1">+</button></div></div>
     <div class="cores"><span>Cores</span>${CORES.map(c => `<button data-c="${c.k}" title="${c.lbl}" class="${colOf(t).k === c.k ? 'on' : ''}" style="background:${c.bg};color:${c.fg}">Aa</button>`).join('')}</div>
     <div class="tstyles">${ESTILOS.map(([k, n]) => `<button data-st="${k}" class="${(t.style || S.style) === k ? 'on' : ''}">${n}</button>`).join('')}</div>
-    <div class="cores tsizes"><span>Tamanho</span>${TAMANHOS.map(([k, n]) => `<button data-sz="${k}" class="${(t.size || 'grande') === k ? 'on' : ''}" style="font-weight:700">${n}</button>`).join('')}</div>`;
+    <div class="cores tsizes"><span>Tamanho</span>${TAMANHOS.map(([k, n]) => `<button data-sz="${k}" class="${(t.size || 'grande') === k ? 'on' : ''}" style="font-weight:700">${n}</button>`).join('')}</div>
+    <div class="cores tsizes tposs"><span>Posição</span>${POSICOES.map(([k, n]) => `<button data-ps="${k}" class="${(t.pos || 'topo') === k ? 'on' : ''}" style="font-weight:700">${n}</button>`).join('')}</div>`;
   const inp = d.querySelector('input'); inp.value = t.text;
   inp.oninput = () => { t.text = inp.value; showStill(t.src); };
   const paintDur = () => {
@@ -1144,10 +1161,16 @@ function titleBox(t, row){
   pb.dataset.pk = 't' + t.id;
   pb.onclick = () => playRange('t' + t.id, t.src, trechoEnd(t.src));
   d.querySelector('[data-a=del]').onclick = () => { titles = titles.filter(x => x !== t); renderUI(); showStill(cursor); };
+  d.querySelector('.tposs').onclick = ev => {
+    const b = ev.target.closest('button'); if(!b || exporting) return;
+    t.pos = b.dataset.ps; S.tpos = t.pos; save();   // o próximo título já começa nesta posição
+    d.querySelectorAll('.tposs button').forEach(x => x.classList.toggle('on', x === b));
+    showStill(t.src);
+  };
   d.querySelector('.tsizes').onclick = ev => {
     const b = ev.target.closest('button'); if(!b || exporting) return;
     t.size = b.dataset.sz; S.tsize = t.size; save();   // o próximo título já começa com este tamanho
-    d.querySelectorAll('.tsizes button').forEach(x => x.classList.toggle('on', x === b));
+    d.querySelectorAll('.tsizes:not(.tposs) button').forEach(x => x.classList.toggle('on', x === b));
     showStill(t.src);
   };
   d.querySelector('.tstyles').onclick = ev => {
@@ -1604,7 +1627,6 @@ $('musFile').addEventListener('change', async e => {
 musPaint(); if(S.mus === 'sim' && S.musId && S.musId !== 'celular') musLoad(S.musId);
 bindSeg('speedSeg', 'speed', () => { refresh(); if(SPD() !== 1) setTimeout(() => audioAt(SPD()), 30); });
 bindSeg('zoomSeg', 'zoom', () => { angles = []; renderUI(); showStill(cursor); });
-bindSeg('tposSeg', 'tpos', () => showStill(cursor));
 bindSeg('lposSeg', 'lpos', () => showStill(cursor));
 $('pause').value = S.pause;
 $('pause').addEventListener('input', () => { S.pause = +$('pause').value; $('pauseLbl').textContent = S.pause.toFixed(2)+'s'; });
@@ -1753,7 +1775,9 @@ async function openTrack(file){
   const vt = info && info.videoTracks[0];
   if(!vt) throw new NoFast('sem faixa de vídeo');
   const m = vt.matrix ? Array.from(vt.matrix) : [65536, 0, 0, 0, 65536];
-  if(m[1] || m[3] || m[0] < 0) throw new NoFast('vídeo girado');
+  const mi = m.map(x => x | 0);
+  if(mi[0]*mi[4] - mi[1]*mi[3] < 0) throw new NoFast('vídeo espelhado');
+  const rot = (Math.round(Math.atan2(mi[1], mi[0])/(Math.PI/2))*90 + 360) % 360, side = rot % 180 !== 0;
   const trak = mf.getTrackById(vt.id), samples = trak.samples;
   const entry = trak.mdia.minf.stbl.stsd.entries[0], box = entry.avcC || entry.hvcC || entry.vpcC || entry.av1C;
   let description;
@@ -1763,7 +1787,7 @@ async function openTrack(file){
   const cfg = {codec: vt.codec, codedWidth: vt.video.width, codedHeight: vt.video.height, description};
   const sup = await VideoDecoder.isConfigSupported(cfg).catch(() => ({supported: false}));
   if(!sup.supported) throw new NoFast('não decodifica ' + vt.codec);
-  return {file, samples, cfg, shift, ts: vt.timescale, w: vt.video.width, h: vt.video.height};
+  return {file, samples, cfg, shift, ts: vt.timescale, rot, w: side ? vt.video.height : vt.video.width, h: side ? vt.video.width : vt.video.height};
 }
 // O iPhone às vezes não entrega a "receita" do vídeo (avcC) junto com os quadros, e o MP4 falha.
 // Então o encoder grava no formato "Annex B" (com SPS/PPS dentro dos quadros) e o app monta a receita sozinho.
@@ -1886,6 +1910,7 @@ async function exportFast(pieces){
     if(dec){ try { dec.close(); } catch(e){} }
     decErr = null;
     const d = new VideoDecoder({output: f => {
+      if(d === dec) f.rot = isPx() ? 0 : T.rot;
       if(d !== dec) f.close(); else if(f.timestamp <= wantNow) take(f); else queue.push(f);
       if(wake){ wake(); wake = null; }
     }, error: e => { if(d === dec) decErr = e; }});
@@ -2012,10 +2037,22 @@ const pxFail = () => { pxFailed++; pxFailT = Date.now(); };
 // cada quadro é escolhido pelo tempo exato do som. Dois decodificadores: um toca, o outro já
 // prepara o começo do próximo trecho.
 let pxChunks = null, pxCfg = null;
+// Android: o chip de vídeo tem poucos quadros para emprestar e trava se o app segurar vários.
+// Então cada quadro é copiado para uma tela própria e devolvido na hora.
+const pvPool = [];
+function pvFrame(f){
+  if(!ANDROID) return f;
+  const w = f.displayWidth, h = f.displayHeight, ts = f.timestamp;
+  let c = pvPool.pop(); if(!c) c = document.createElement('canvas');
+  if(c.width !== w || c.height !== h){ c.width = w; c.height = h; }
+  c.getContext('2d', {alpha: false}).drawImage(f, 0, 0, w, h); f.close();
+  let open = true;
+  return {img: c, timestamp: ts, displayWidth: w, displayHeight: h, close(){ if(open){ open = false; if(pvPool.length < 30) pvPool.push(c); } }};
+}
 function pieceDec(){
-  let dec = null, queue = [], cur = null, next = 0, endT = 0, idx = -1, minTs = 0, skips = 0;
+  let dec = null, queue = [], cur = null, next = 0, endT = 0, idx = -1, minTs = 0, skips = 0, lastSkip = 0;
   // quadros de antes do começo do trecho (desde o quadro-chave) não ficam na fila: só o último deles
-  const mk = () => { dec = new VideoDecoder({output: f => { if(f.timestamp < minTs){ if(cur && cur.timestamp <= f.timestamp){ cur.close(); cur = f; } else if(!cur) cur = f; else f.close(); } else queue.push(f); }, error: e => console.warn(e)}); dec.configure(pxCfg); };
+  const mk = () => { dec = new VideoDecoder({output: f0 => { const f = pvFrame(f0); if(f.timestamp < minTs){ if(cur && cur.timestamp <= f.timestamp){ cur.close(); cur = f; } else if(!cur) cur = f; else f.close(); } else queue.push(f); }, error: e => console.warn(e)}); dec.configure(pxCfg); };
   const self = {
     get idx(){ return idx; },
     get skips(){ return skips; },
@@ -2041,10 +2078,11 @@ function pieceDec(){
       // ficou para trás (aparelho ocupado, ex.: a IA da legenda trabalhando): pula para o quadro-chave
       // mais perto em vez de atrasar a imagem em relação ao som
       const have = cur ? cur.timestamp : -1e12;
-      if(want - have > 250000 && !queue.some(f => f.timestamp > have)){
+      // (no Android recomeçar custa caro: só se o atraso for grande, e no máximo 1 vez a cada 0,8 s)
+      if(want - have > (ANDROID ? 400000 : 250000) && !queue.some(f => f.timestamp > have) && (!ANDROID || performance.now() - lastSkip > 800)){
         let k = -1;
         for(let j = next; j < pxChunks.length && pxChunks[j].ts <= want; j++) if(pxChunks[j].key) k = j;
-        if(k >= 0){ dec.reset(); dec.configure(pxCfg); queue.forEach(f => f.close()); queue = []; next = k; minTs = want - 34000; skips++; }
+        if(k >= 0){ dec.reset(); dec.configure(pxCfg); queue.forEach(f => f.close()); queue = []; next = k; minTs = want - 34000; skips++; lastSkip = performance.now(); }
       }
       self.pump(want);
       // quadro ainda velho e o decodificador trabalhando: espera (fica a imagem anterior na tela)
@@ -2102,7 +2140,7 @@ async function makeProxy(onProg, hq){
     try {
       if(f.timestamp - lastTs >= 30000){   // no máximo ~30 quadros por segundo
         lastTs = f.timestamp;
-        px.drawImage(f, 0, 0, W, H);
+        drawRot(px, f, T.rot, 0, 0, W, H);
         const vf = new VideoFrame(pc, {timestamp: first ? 0 : f.timestamp});
         enc.encode(vf, {keyFrame: nOut % 10 === 0}); vf.close(); nOut++; first = false;
       }
@@ -2165,7 +2203,7 @@ async function playPieces(pieces, record){
   unlockAudio();   // ainda dentro do toque (o iPhone exige)
   speaker.gain.value = record ? 0 : 1;
   setBusy(true, record);
-  let rec = null, chunks = [], mime = '';
+  let rec = null, chunks = [], mime = '', late = 0;   // late = parte da prévia em que a imagem ficou atrasada
   const nodes = [];
   const sp = SPD(), abuf = audioAt(sp);   // velocidade escolhida (1x a 2x)
   const total = pieces.reduce((q, p) => q + p.e - p.s, 0)/sp;
@@ -2244,7 +2282,7 @@ async function playPieces(pieces, record){
     if(rec) rec.start(1000);
     if(!fps){ try { await video.play(); } catch(e){} }
     await new Promise(res => {
-      let i = 0, done = false, lastDraw = 0, lastTl = 0, lastSeek = 0, iv, shownTs = null;
+      let i = 0, done = false, nF = 0, nL = 0, lastDraw = 0, lastTl = 0, lastSeek = 0, iv, shownTs = null;
       const minGap = record ? 1000/32 : 0;
       const step = () => {
         if(done) return;
@@ -2256,14 +2294,19 @@ async function playPieces(pieces, record){
             if(fps[i % 2].idx !== i) fps[i % 2].start(i, pieces[i]);
             if(pieces[i+1]) fps[(i + 1) % 2].start(i + 1, pieces[i+1]);   // já prepara o próximo
           }
+          // deixa o começo do próximo pedaço pronto, para a imagem não parar no corte
+          if(ANDROID && pieces[i+1] && fps[(i + 1) % 2].idx === i + 1) fps[(i + 1) % 2].pump(pieces[i+1].s*1e6 + 1000);
+          // telas de 120 Hz pediam 120 desenhos por segundo de um vídeo de 30: esquentava o celular e a prévia engasgava
+          if(ANDROID){ const q = performance.now(); if(q - lastDraw < 28) return; lastDraw = q; }
           // a imagem segue o que está SAINDO no alto-falante (fone bluetooth/AirPods atrasam o som)
           const ch = c - lat; let ip = i; while(ip > 0 && ch < pieces[ip].a0) ip--;
           const p = pieces[ip], want = p.s + clamp(ch - p.a0, 0, p.d)*sp, f = fps[ip % 2].idx === ip ? fps[ip % 2].frameAt(want) : null;
           if(f) shownTs = f.timestamp/1e6;
+          nF++; if(!f || f.timestamp < (want - 0.15)*1e6) nL++; late = nF > 90 ? nL/nF : 0;
           if(window.__eiDvs && shownTs !== null) window.__eiDvs.push(+(shownTs - want).toFixed(3));   // diagnóstico: imagem na tela − som
           if(f){ frameSrc = f; draw(want, p.o0 < 0 ? -1 : p.o0 + (want - p.s), p.k); frameSrc = null; }
           const nowMs = performance.now();
-          if(nowMs - lastTl > 160){ lastTl = nowMs; drawTimeline(want); keepVisible(want); setProg((c - t0)/total); }
+          if(nowMs - lastTl > (ANDROID ? 320 : 160)){ lastTl = nowMs; drawTimeline(want); keepVisible(want); setProg((c - t0)/total); }
           return;
         }
         // passou para o próximo pedaço: troca de player (o outro já está no lugar)
@@ -2304,6 +2347,8 @@ async function playPieces(pieces, record){
       await stopped;
     }
   } finally {
+    window.__eiLate = late;
+    if(!record && !capBusy && late > 0.12 && PREVIEW_MAX > 640){ PREVIEW_MAX = 640; try { localStorage.setItem('ep-leve', '1'); } catch(e){} }
     if(fps){ window.__eiSkips = fps[0].skips + fps[1].skips; fps.forEach(d => d.close()); }
     nodes.forEach(n => { try { n.stop(); } catch(e){} });
     vids.forEach(v => { v.pause(); v.playbackRate = 1; v.muted = true; });
@@ -2425,7 +2470,16 @@ $('expBtn').onclick = async () => {
   const file = new File([blob], dl.download, {type: blob.type});
   const sb = $('shareBtn');
   // no celular, "Salvar na galeria" abre a folha do sistema; no iPhone é só tocar em "Salvar vídeo"
-  if(navigator.canShare && navigator.canShare({files:[file]})){
+  if(ANDROID){   // no Android a folha de compartilhar não tem "salvar": baixa direto para o celular
+    dl.classList.add('pri'); dl.textContent = '📥 Salvar no celular';
+    $('galHint').innerHTML = 'O vídeo é salvo em <b>Downloads</b>. Para achar na Galeria: abra <b>Álbuns</b> e toque em <b>Download</b>.';
+    $('galHint').classList.remove('hidden');
+    if(navigator.canShare && navigator.canShare({files:[file]})){
+      sb.classList.remove('hidden', 'pri'); sb.textContent = 'Compartilhar (WhatsApp, Instagram…)';
+      dl.parentNode.after($('galHint'), sb);
+      sb.onclick = () => navigator.share({files:[file]}).catch(() => {});
+    } else sb.classList.add('hidden');
+  } else if(navigator.canShare && navigator.canShare({files:[file]})){
     sb.classList.remove('hidden'); dl.classList.remove('pri'); dl.textContent = 'Baixar arquivo';
     $('galHint').classList.remove('hidden');
     sb.onclick = () => navigator.share({files:[file]}).catch(() => {});
