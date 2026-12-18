@@ -98,8 +98,11 @@
   .cores{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;font-size:12px;color:var(--mut)}
   .cores button{padding:6px 9px;font-size:13px;font-weight:900;border-radius:8px;border:2px solid transparent;min-width:44px}
   .cores button.on{border-color:var(--acc)}
-  #capCores{flex-wrap:nowrap;gap:5px;margin:10px 0 4px}
-  #capCores button{flex:1;min-width:0;padding:7px 0;font-size:12px}
+  #capCores{margin:10px 0 4px}
+  #capCores .lin{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;margin:4px 0 10px}
+  #capCores small{font-size:12px;color:var(--mut)}
+  #capCores button{min-width:0;padding:6px 0;font-size:13px;font-weight:900;border-radius:8px;border:2px solid transparent}
+  #capCores button.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
   .tstyles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:8px}
   .tstyles button{padding:9px 4px;font-size:12px;font-weight:900;text-transform:uppercase}
   .tstyles button.on{outline:2px solid var(--acc)}
@@ -137,7 +140,7 @@
 </style>
 </head>
 <body>
-<header>Edição <span>Preguiçosa</span><small id="ver">V41</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
+<header>Edição <span>Preguiçosa</span><small id="ver">V42</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
 <main>
   <section class="card" id="startCard">
     <label id="pick">
@@ -245,17 +248,17 @@
           <button id="capAskOuvir" style="width:100%;margin:0 0 10px">🔊 Ouvir explicação</button>
           <div class="row"><button id="capAskYes" class="pri" style="flex:1">Baixar</button><button id="capAskNo" style="flex:1">Agora não</button></div>
         </div>
-        <div class="cores" id="capCores"></div>
+        <div id="capCores"></div>
+        <label class="f">Tamanho</label>
+        <div class="seg" id="capSizeSeg"><button data-v="pequeno">Pequeno</button><button data-v="medio">Médio</button><button data-v="grande">Grande</button></div>
+        <label class="f">Posição</label>
+        <div class="seg" id="capPosSeg"><button data-v="alto">Alto</button><button data-v="meio">Meio</button><button data-v="baixo">Baixo</button></div>
         <div class="hint" id="capStatus"></div>
         <div id="capProg"><i></i></div>
         <div id="capEdit" class="hidden">
           <div class="hint">Cada campo é uma frase que aparece no vídeo, na ordem. Toque e corrija: o vídeo muda junto.</div>
           <div id="capList"></div>
           <textarea id="capText" hidden></textarea>
-          <label class="f">Tamanho</label>
-          <div class="seg" id="capSizeSeg"><button data-v="pequeno">Pequeno</button><button data-v="medio">Médio</button><button data-v="grande">Grande</button></div>
-          <label class="f">Posição</label>
-          <div class="seg" id="capPosSeg"><button data-v="baixo">Baixo</button><button data-v="meio">Meio</button></div>
           <button id="capRedo" style="width:100%;margin-top:12px">Gerar de novo (apaga suas correções)</button>
         </div>
       </div>
@@ -866,8 +869,9 @@ function drawTitle(t, tl0){
   for(let i=0;i<6;i++){ ctx.font = `900 ${fs}px "Arial Black","Helvetica Neue",Arial,sans-serif`; lines = wrap(text, W*0.84); if(lines.length <= 3) break; fs = Math.round(fs*0.85); }
   const lh = fs*1.12, blockH = lines.length*lh;
   // em cima e embaixo ficam perto do centro; embaixo desvia da legenda quando ela está no meio
-  const low = S.cap === 'sim' && capGroups.length && S.cappos === 'meio' ? 0.78 : 0.68;
-  const cy = H*({topo:0.32, meio:0.5, baixo:low}[t.pos] || 0.32);
+  const low = S.cap === 'sim' && capGroups.length ? ({meio:0.78, baixo:0.64}[S.cappos] || 0.68) : 0.68;
+  const top = S.cap === 'sim' && capGroups.length && S.cappos === 'alto' ? 0.38 : 0.32;   // desce um pouco se a legenda estiver no alto
+  const cy = H*({topo:top, meio:0.5, baixo:low}[t.pos] || top);
   ctx.save();
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
   const y0 = cy - blockH/2 + lh/2;
@@ -1523,6 +1527,17 @@ function capRefresh(){
   const ta = $('capText'), txt = capTextOf(capVisible());
   if(document.activeElement !== ta && txt !== capShowText){ ta.value = txt; capShowText = txt; }
 }
+// legenda sem fundo: cor da letra (fg) e do contorno (out), sempre contrastando
+const CAPLETRA = [
+  {k:'classica', fg:'#ffffff', out:'#000000', on:'#ffd400', lbl:'Letra branca'},
+  {k:'s-am', fg:'#ffd400', out:'#000000', lbl:'Letra amarela'},
+  {k:'s-pr', fg:'#000000', out:'#ffffff', lbl:'Letra preta'},
+  {k:'s-ve', fg:'#e53935', out:'#ffffff', lbl:'Letra vermelha'},
+  {k:'s-az', fg:'#1e63ff', out:'#ffffff', lbl:'Letra azul'},
+  {k:'s-vd', fg:'#17a34a', out:'#ffffff', lbl:'Letra verde'},
+  {k:'s-ro', fg:'#7c3aed', out:'#ffffff', lbl:'Letra roxa'},
+  {k:'s-ma', fg:'#7a4a2b', out:'#ffffff', lbl:'Letra marrom'},
+];
 let capHit = null;   // onde a legenda está na tela agora (para tocar nela e corrigir)
 function drawCaption(outT){
   capHit = null;
@@ -1532,10 +1547,11 @@ function drawCaption(outT){
   const fs = Math.round(Math.min(W, H*0.62)*0.085*(CAPSZ[S.capsize] || 1));
   ctx.save();
   ctx.font = `900 ${fs}px system-ui,"Helvetica Neue",Arial,sans-serif`; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
-  const CC = CORES.find(c => c.k === S.capcol);   // nenhuma = clássica (branca com contorno preto)
+  const CC = CORES.find(c => c.k === S.capcol);   // com fundo; senão, letra com contorno
+  const CL = CAPLETRA.find(c => c.k === S.capcol) || CAPLETRA[0];
   const sp = ctx.measureText(' ').width, maxW = W*0.86, lines = [[]]; let lw = 0;
   g.ws.forEach(x => { const w = ctx.measureText(x.w).width; if(lw && lw + sp + w > maxW){ lines.push([]); lw = 0; } lines[lines.length-1].push({x, w}); lw += (lw ? sp : 0) + w; });
-  const lh = fs*1.2, cy = H*(S.cappos === 'meio' ? 0.62 : 0.8), y0 = cy - (lines.length-1)*lh/2;
+  const lh = fs*1.2, cy = H*({alto:0.2, meio:0.62}[S.cappos] || 0.8), y0 = cy - (lines.length-1)*lh/2;
   capHit = {g, y0: (y0 - lh*0.8)/H, y1: (y0 + (lines.length-1)*lh + lh*0.8)/H, cy: cy/H, fs: fs/H};
   lines.forEach((ln, li) => {
     const tw = ln.reduce((a, q) => a + q.w, 0) + sp*(ln.length-1); let x = W/2 - tw/2; const y = y0 + li*lh;
@@ -1548,8 +1564,10 @@ function drawCaption(outT){
         if(on){ ctx.fillStyle = CC.fg; roundRect(x - fs*0.12, y - lh*0.42, q.w + fs*0.24, lh*0.84, fs*0.14); ctx.fill(); }
         ctx.fillStyle = on ? CC.bg : CC.fg; ctx.fillText(q.x.w, x, y + fs*0.04);
       } else {
-        ctx.lineWidth = fs*0.2; ctx.strokeStyle = '#000'; ctx.strokeText(q.x.w, x, y);
-        ctx.fillStyle = on ? '#ffd400' : '#fff'; ctx.fillText(q.x.w, x, y);
+        // palavra falada: na branca fica amarela; nas outras, letra e contorno trocam de cor
+        const inv = on && !CL.on;
+        ctx.lineWidth = fs*0.2; ctx.strokeStyle = inv ? CL.fg : CL.out; ctx.strokeText(q.x.w, x, y);
+        ctx.fillStyle = inv ? CL.out : on ? CL.on : CL.fg; ctx.fillText(q.x.w, x, y);
       }
       x += q.w + sp;
     });
@@ -1561,10 +1579,12 @@ bindSeg('capSizeSeg', 'capsize', () => { capGroups = buildCapGroups(); showStill
 bindSeg('capPosSeg', 'cappos', () => showStill(cursor));
 // cores da legenda: a clássica (branca com contorno) + as mesmas cores dos títulos
 function paintCapCores(){
-  const cur = CORES.some(c => c.k === S.capcol) ? S.capcol : 'classica';
+  const cur = CORES.some(c => c.k === S.capcol) || CAPLETRA.some(c => c.k === S.capcol) ? S.capcol : 'classica';
+  const bt = (c, st) => `<button data-c="${c.k}" title="${c.lbl}" aria-label="${c.lbl}" class="${c.k === cur ? 'on' : ''}" style="${st}">Aa</button>`;
+  const borda = o => [[-1,-1],[1,-1],[-1,1],[1,1],[0,-1.5],[0,1.5],[-1.5,0],[1.5,0]].map(([x, y]) => `${x}px ${y}px 0 ${o}`).join(',');
   $('capCores').innerHTML =
-    `<button data-c="classica" title="Branca com contorno" class="${cur === 'classica' ? 'on' : ''}" style="background:#333;color:#fff;-webkit-text-stroke:1px #000;text-shadow:0 0 2px #000">Aa</button>` +
-    CORES.map(c => `<button data-c="${c.k}" title="${c.lbl}" class="${cur === c.k ? 'on' : ''}" style="background:${c.bg};color:${c.fg}">Aa</button>`).join('');
+    `<small>Sem fundo</small><div class="lin">${CAPLETRA.map(c => bt(c, `background:#59616f;color:${c.fg};text-shadow:${borda(c.out)}`)).join('')}</div>` +
+    `<small>Com fundo</small><div class="lin">${CORES.map(c => bt(c, `background:${c.bg};color:${c.fg}`)).join('')}</div>`;
 }
 $('capCores').onclick = e => { const b = e.target.closest('button'); if(!b) return; S.capcol = b.dataset.c; save(); paintCapCores(); showStill(cursor); };
 paintCapCores();
@@ -2489,11 +2509,23 @@ $('playBtn').onclick = async () => {
   finally { pvFull = false; }
   if(!interrupted) showStill(cursor);
 };
-let wakeLock = null;
+// tela sempre ligada enquanto o app estiver aberto na frente (o celular solta quando você sai; na volta, pede de novo)
+let wakeLock = null, wakePend = false;
+async function telaLigada(){
+  if(wakeLock || wakePend || !navigator.wakeLock || document.visibilityState !== 'visible') return;
+  wakePend = true;
+  try { const w = await navigator.wakeLock.request('screen'); wakeLock = w; w.addEventListener('release', () => { if(wakeLock === w) wakeLock = null; }); }
+  catch(e){}   // ex.: modo de economia de bateria; tenta de novo no próximo toque
+  wakePend = false;
+}
+window.__eiTela = () => !!wakeLock;
+telaLigada();
+document.addEventListener('visibilitychange', telaLigada);
+document.addEventListener('pointerup', telaLigada);
 $('expBtn').onclick = async () => {
   if(running){ stopFlag = true; return; }
   if(!window.MediaRecorder){ $('status').textContent = 'Este navegador não consegue exportar vídeo. Tente o Chrome atualizado.'; return; }
-  try { if(navigator.wakeLock) wakeLock = await navigator.wakeLock.request('screen'); } catch(e){}
+  await telaLigada();
   const t0 = performance.now();
   let blob = null, how = '';
   const zInfo = `zoom ${LVL[S.zoom] || S.zoom}: ${zplan.filter((b, i) => i && b.z !== zplan[i-1].z).length} trocas`;
@@ -2512,7 +2544,6 @@ $('expBtn').onclick = async () => {
     try { if(proxyURL) await setSource(proxyURL); } catch(e){}
   }
   exporting = false;
-  try { wakeLock && wakeLock.release(); } catch(e){}
   if(!blob){ $('status').textContent = stopFlag ? 'Exportação cancelada.' : ''; return; }
   const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
   const url = URL.createObjectURL(blob);
