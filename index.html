@@ -137,7 +137,7 @@
 </style>
 </head>
 <body>
-<header>Edição <span>Preguiçosa</span><small id="ver">V40</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
+<header>Edição <span>Preguiçosa</span><small id="ver">V41</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
 <main>
   <section class="card" id="startCard">
     <label id="pick">
@@ -1698,6 +1698,60 @@ class NoFast extends Error {}
 // ===== Áudio lido direto do arquivo (WebCodecs) =====
 // Pega a faixa de áudio normal (AAC) do arquivo e decodifica com o tempo exato de cada pedaço.
 // É o jeito mais preciso e rápido; no iPhone evita o "ouvir o vídeo tocando", que atrasava o som.
+// MP4 em pedaços (comum em vídeo gravado por app ou site): cada pedaço ("moof") tem o próprio índice.
+// Lê só os índices, pulando a imagem, e usa o horário escrito em cada pedaço. A biblioteca parava no primeiro
+// (a imagem congelava depois de alguns segundos) e ignorava o horário dos outros (a imagem adiantava da voz).
+async function lerPedacos(file, mf, info){
+  const tks = {};
+  for(const t of info.tracks){
+    const trak = mf.getTrackById(t.id), sz = trak.mdia.minf.stbl.stsz, n0 = sz && sz.sample_sizes ? sz.sample_sizes.length : 0;
+    const tx = ((mf.moov.mvex && mf.moov.mvex.trexs) || []).find(x => x.track_id === t.id) || {};
+    const S_ = trak.samples.slice(0, n0), u = S_[n0 - 1];
+    tks[t.id] = {trak, S_, next: u ? u.dts + u.duration : 0, dur: tx.default_sample_duration || 0, size: tx.default_sample_size || 0, flags: tx.default_sample_flags || 0};
+  }
+  const nome = (d, p) => String.fromCharCode(d.getUint8(p), d.getUint8(p+1), d.getUint8(p+2), d.getUint8(p+3));
+  const u64 = (d, p) => d.getUint32(p)*4294967296 + d.getUint32(p + 4);
+  const filhos = (d, a, b) => { const o = []; while(a + 8 <= b){ const z = d.getUint32(a); if(z < 8 || a + z > b) break; o.push({t: nome(d, a + 4), a: a + 8, b: a + z}); a += z; } return o; };
+  for(let pos = 0; pos + 8 <= file.size;){
+    const h = new DataView(await file.slice(pos, pos + 16).arrayBuffer());
+    let z = h.getUint32(0); if(z === 1 && h.byteLength >= 16) z = u64(h, 8); else if(z === 0) z = file.size - pos;
+    if(z < 8) break;
+    if(nome(h, 4) === 'moof'){
+      const d = new DataView(await file.slice(pos, pos + z).arrayBuffer());
+      let fimDados = pos;
+      for(const tf of filhos(d, 8, d.byteLength)){
+        if(tf.t !== 'traf') continue;
+        const fs = filhos(d, tf.a, tf.b), hd = fs.find(x => x.t === 'tfhd'), td = fs.find(x => x.t === 'tfdt'); if(!hd) continue;
+        const fl = d.getUint32(hd.a) & 0xFFFFFF, T = tks[d.getUint32(hd.a + 4)]; if(!T) continue;
+        let p = hd.a + 8, base = fl & 0x20000 ? pos : fimDados, dur = T.dur, size = T.size, flags = T.flags;
+        if(fl & 1){ base = u64(d, p); p += 8; }
+        if(fl & 2) p += 4;
+        if(fl & 8){ dur = d.getUint32(p); p += 4; }
+        if(fl & 16){ size = d.getUint32(p); p += 4; }
+        if(fl & 32){ flags = d.getUint32(p); p += 4; }
+        let dts = td ? (d.getUint8(td.a) ? u64(d, td.a + 4) : d.getUint32(td.a + 4)) : T.next, of = base;
+        for(const tr of fs){
+          if(tr.t !== 'trun') continue;
+          const v = d.getUint8(tr.a), f = d.getUint32(tr.a) & 0xFFFFFF, n = d.getUint32(tr.a + 4); let q = tr.a + 8, f1 = null;
+          if(f & 1){ of = base + d.getInt32(q); q += 4; }
+          if(f & 4){ f1 = d.getUint32(q); q += 4; }
+          for(let i = 0; i < n; i++){
+            let du = dur, si = size, sf = i === 0 && f1 !== null ? f1 : flags, ct = 0;
+            if(f & 0x100){ du = d.getUint32(q); q += 4; }
+            if(f & 0x200){ si = d.getUint32(q); q += 4; }
+            if(f & 0x400){ sf = d.getUint32(q); q += 4; }
+            if(f & 0x800){ ct = v ? d.getInt32(q) : d.getUint32(q); q += 4; }
+            T.S_.push({offset: of, size: si, dts, cts: dts + ct, duration: du, is_sync: !(sf & 0x10000)});
+            dts += du; of += si;
+          }
+        }
+        T.next = dts; fimDados = of;
+      }
+    }
+    pos += z;
+  }
+  for(const id in tks) tks[id].trak.samples = tks[id].S_;
+}
 async function demux(file){
   if(file.__mp4) return file.__mp4;
   await loadLib('lib/mp4box.min.js');
@@ -1711,6 +1765,7 @@ async function demux(file){
     if(err) throw new NoFast('arquivo: ' + err);
   }
   if(!info) throw new NoFast('arquivo sem índice');
+  if(info.isFragmented) await lerPedacos(file, mf, info);
   return (file.__mp4 = {mf, info});
 }
 function aacConfig(sr, ch){   // "receita" do AAC-LC escrita à mão (o MOV do iPhone guarda num lugar que a biblioteca não lê)
@@ -1779,6 +1834,9 @@ async function openTrack(file){
   if(mi[0]*mi[4] - mi[1]*mi[3] < 0) throw new NoFast('vídeo espelhado');
   const rot = (Math.round(Math.atan2(mi[1], mi[0])/(Math.PI/2))*90 + 360) % 360, side = rot % 180 !== 0;
   const trak = mf.getTrackById(vt.id), samples = trak.samples;
+  // conferência: os quadros lidos têm que ir até o fim do vídeo (senão a imagem congelaria no meio)
+  const fim = samples.length ? (samples[samples.length-1].dts + samples[samples.length-1].duration)/vt.timescale : 0;
+  if(fim < duration - 1.5) throw new NoFast(`só li ${fim.toFixed(0)} de ${duration.toFixed(0)} s`);
   const entry = trak.mdia.minf.stbl.stsd.entries[0], box = entry.avcC || entry.hvcC || entry.vpcC || entry.av1C;
   let description;
   if(box){ const ds = new DataStream(undefined, 0, DataStream.BIG_ENDIAN); box.write(ds); description = new Uint8Array(ds.buffer, 8); }
@@ -2138,7 +2196,7 @@ async function makeProxy(onProg, hq){
   enc.configure(cfg);
   const dec = new VideoDecoder({output: f => {
     try {
-      if(f.timestamp - lastTs >= 30000){   // no máximo ~30 quadros por segundo
+      if(f.timestamp - lastTs >= 22000){   // vídeo de 60 vira 30 por segundo; a folga evita descartar quadros de vídeo com intervalo irregular
         lastTs = f.timestamp;
         drawRot(px, f, T.rot, 0, 0, W, H);
         const vf = new VideoFrame(pc, {timestamp: first ? 0 : f.timestamp});
