@@ -145,7 +145,7 @@
 </style>
 </head>
 <body>
-<header>Edição <span>Preguiçosa</span><small id="ver">V44</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
+<header>Edição <span>Preguiçosa</span><small id="ver">V45</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
 <main>
   <section class="card" id="startCard">
     <label id="pick">
@@ -254,6 +254,7 @@
         <div class="seg" id="capSizeSeg"><button data-v="pequeno">Pequeno</button><button data-v="medio">Médio</button><button data-v="grande">Grande</button></div>
         <label class="f">Posição</label>
         <div class="seg" id="capPosSeg"><button data-v="alto">Alto</button><button data-v="meio">Meio</button><button data-v="baixo">Baixo</button></div>
+        <div class="hint" style="margin-top:4px">Ou arraste a legenda com o dedo, em cima do vídeo.</div>
         <div class="hint" id="capStatus"></div>
         <div id="capProg"><i></i></div>
         <div id="capFalta" class="hidden"><div class="hint">⚠️ Os cortes mudaram e entrou fala que ainda não tem legenda.</div><button id="capFaltaBtn" style="width:100%;margin-top:6px">Atualizar a legenda (apaga suas correções)</button></div>
@@ -325,7 +326,7 @@ const TITLE_DUR = 4;   // segundos padrão do título (você ajusta em cada um c
 const HOP = 0.01;
 
 // ---------- settings (persisted) ----------
-const DEF = {v:6, mus:'sim', musId:'', mvol:5, speed:'1', cut:'medio', pause:0.5, zoom:'medio', style:'faixa', tsize:'medio', cap:'sim', capsize:'medio', cappos:'meio', capcol:'classica', tpos:'topo', lpos:'tr', lsize:18, logo:null};
+const DEF = {v:6, mus:'sim', musId:'', mvol:7, speed:'1', cut:'medio', pause:0.5, zoom:'medio', style:'faixa', tsize:'medio', cap:'sim', capsize:'pequeno', cappos:'meio', capcol:'classica', tpos:'topo', lpos:'tr', lsize:18, logo:null};
 let S = Object.assign({}, DEF);
 try { Object.assign(S, JSON.parse(localStorage.getItem('ei-settings') || '{}')); } catch(e){}
 if(![2,3,4,5,6].includes(S.v)){ S.cut = 'medio'; S.pause = 0.25; }
@@ -339,6 +340,8 @@ if(!S.v9){ S.v9 = 1; S.mvol = 5; S.cappos = 'meio'; }   // novos padrões: músi
 if(!S.v10){ S.v10 = 1; S.cap = 'nao'; }   // começa sem legenda (ela pede para baixar o pacote de 250 MB)
 if(!S.v11){ S.v11 = 1; S.cap = 'sim'; S.mus = 'sim'; S.musFix = false; S.musId = ''; }   // modo automático: legenda simples e música já entram sozinhas
 if(!S.v12){ S.v12 = 1; if(S.capsize === 'pequeno') S.capsize = 'medio'; }   // tamanhos da legenda desceram um degrau: o antigo pequeno agora se chama médio
+if(!S.v13){ S.v13 = 1; if(S.mvol === 5) S.mvol = 7; }   // novo padrão da música: 7% (quem mexeu no volume continua com o seu)
+if(!S.v14){ S.v14 = 1; S.capsize = 'pequeno'; S.capcol = 'classica'; }   // novo padrão da legenda: pequena e branca
 const save = () => { try { localStorage.setItem('ei-settings', JSON.stringify(S)); } catch(e){} };
 
 // ---------- state ----------
@@ -882,10 +885,13 @@ function drawTitle(t, tl0){
   let fs = Math.round(Math.min(W, H*0.62)*0.09*TS), lines;
   for(let i=0;i<6;i++){ ctx.font = `900 ${fs}px "Arial Black","Helvetica Neue",Arial,sans-serif`; lines = wrap(text, W*0.84); if(lines.length <= 3) break; fs = Math.round(fs*0.85); }
   const lh = fs*1.12, blockH = lines.length*lh;
-  // em cima e embaixo ficam perto do centro; embaixo desvia da legenda quando ela está no meio
-  const low = S.cap === 'sim' && capGroups.length ? ({meio:0.78, baixo:0.64}[S.cappos] || 0.68) : 0.68;
-  const top = S.cap === 'sim' && capGroups.length && S.cappos === 'alto' ? 0.38 : 0.32;   // desce um pouco se a legenda estiver no alto
-  const cy = H*({topo:top, meio:0.5, baixo:low}[t.pos] || top);
+  // se cair em cima da legenda, o título se afasta para o lado em que já está (no mesmo ponto, sobe)
+  let ty = {topo:0.32, meio:0.5, baixo:0.68}[t.pos] || 0.32;
+  if(S.cap === 'sim' && capGroups.length){
+    const c = capCentro(), perto = blockH/2/H + 0.02 + Math.min(W, H*0.62)*0.102*(CAPSZ[S.capsize] || 1)/H;
+    if(Math.abs(ty - c) < perto){ const lado = ty > c ? 1 : -1; let n = c + lado*perto; if(n - blockH/2/H < 0.03 || n + blockH/2/H > 0.97) n = c - lado*perto; ty = n; }
+  }
+  const cy = H*ty;
   ctx.save();
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
   const y0 = cy - blockH/2 + lh/2;
@@ -941,7 +947,8 @@ async function showStill(t){
   let outT = srcToOut(t);
   const tt = titles.find(x => Math.abs(x.src - t) < 0.06 && x.text.trim());
   if(tt) outT += 0.6;
-  frameSrc = fr; draw(t, outT, k); frameSrc = null; if(fr) fr.close();
+  stillOut = outT; frameSrc = fr; draw(t, outT, k); frameSrc = null; if(fr) fr.close();
+  playLivre();
   drawTimeline();
   updCutBtn();
 }
@@ -1648,8 +1655,19 @@ const CAPLETRA = [
   {k:'s-ro', fg:'#7c3aed', out:'#ffffff', lbl:'Letra roxa'},
   {k:'s-ma', fg:'#7a4a2b', out:'#ffffff', lbl:'Letra marrom'},
 ];
+// onde fica o centro da legenda (0 = topo do vídeo, 1 = fim). 'livre' = a pessoa arrastou com o dedo
+function capCentro(){ return S.cappos === 'livre' && S.capy > 0 ? clamp(S.capy, 0.08, 0.92) : ({alto:0.2, baixo:0.62}[S.cappos] || 0.5); }
+let capOculta = false, stillOut = 0;
+// vídeo parado: o ▶ sai de cima da legenda
+function playLivre(){
+  if(running || exporting) return;
+  const h = cv.getBoundingClientRect().height, b = $('vidPlay'); let y = h/2;
+  if(capHit && h){ const a = capHit.y0*h, z = capHit.y1*h; if(z > y - 38 && a < y + 38) y = capHit.cy <= 0.55 ? Math.min(h - 42, z + 44) : Math.max(42, a - 44); }
+  b.style.top = h ? y.toFixed(0) + 'px' : '50%';
+}
 let capHit = null;   // onde a legenda está na tela agora (para tocar nela e corrigir)
 function drawCaption(outT){
+  if(capOculta) return;
   capHit = null;
   if(S.cap !== 'sim' || !capGroups.length) return;
   const g = capGroups.find(x => outT >= x.o0 && outT < x.o1); if(!g) return;
@@ -1661,7 +1679,7 @@ function drawCaption(outT){
   const CL = CAPLETRA.find(c => c.k === S.capcol) || CAPLETRA[0];
   const sp = ctx.measureText(' ').width, maxW = W*0.86, lines = [[]]; let lw = 0;
   g.ws.forEach(x => { const w = ctx.measureText(x.w).width; if(lw && lw + sp + w > maxW){ lines.push([]); lw = 0; } lines[lines.length-1].push({x, w}); lw += (lw ? sp : 0) + w; });
-  const lh = fs*1.2, cy = H*({alto:0.2, meio:0.62}[S.cappos] || 0.8), y0 = cy - (lines.length-1)*lh/2;
+  const lh = fs*1.2, cy = H*capCentro(), y0 = cy - (lines.length-1)*lh/2;
   capHit = {g, y0: (y0 - lh*0.8)/H, y1: (y0 + (lines.length-1)*lh + lh*0.8)/H, cy: cy/H, fs: fs/H};
   lines.forEach((ln, li) => {
     const tw = ln.reduce((a, q) => a + q.w, 0) + sp*(ln.length-1); let x = W/2 - tw/2; const y = y0 + li*lh;
@@ -1739,7 +1757,48 @@ async function vidToggle(){
   finally { pvFull = false; }
   if(!interrupted){ pausedAt = null; showStill(cursor); }
 }
-cv.addEventListener('click', e => { if(capEditOnVideo(e)) return; vidToggle(); });
+// arrastar a legenda para cima ou para baixo, direto no vídeo (um toque simples continua abrindo a frase para corrigir)
+let capDrag = null, capArrastou = false;
+function capDragDraw(){
+  const d = capDrag; if(!d || !d.on || running || !d.fundo) return;
+  ctx.drawImage(d.fundo, 0, 0); drawCaption(stillOut);
+  if(S.capy === 0.5){ ctx.save(); ctx.strokeStyle = '#ffd400'; ctx.lineWidth = Math.max(2, cv.height*0.002); ctx.setLineDash([cv.width*0.02, cv.width*0.015]); ctx.beginPath(); ctx.moveTo(0, cv.height/2); ctx.lineTo(cv.width, cv.height/2); ctx.stroke(); ctx.restore(); }
+}
+cv.addEventListener('pointerdown', e => {
+  capArrastou = false; capDrag = null;
+  if(exporting || !capHit || !e.isPrimary) return;
+  const r = cv.getBoundingClientRect(), fy = (e.clientY - r.top)/r.height, folga = 8/r.height;
+  if(fy < capHit.y0 - folga || fy > capHit.y1 + folga) return;
+  capDrag = {y: e.clientY, dif: capHit.cy - fy, on: false, fundo: null};
+});
+cv.addEventListener('touchmove', e => { if(capDrag && e.cancelable) e.preventDefault(); }, {passive: false});   // não rola a página enquanto arrasta
+cv.addEventListener('pointermove', e => {
+  const d = capDrag; if(!d) return;
+  if(!d.on && Math.abs(e.clientY - d.y) < 6) return;
+  const r = cv.getBoundingClientRect(); let y = clamp((e.clientY - r.top)/r.height + d.dif, 0.08, 0.92);
+  if(Math.abs(y - 0.5) < 0.015) y = 0.5;   // gruda no centro
+  S.cappos = 'livre'; S.capy = y;
+  if(!d.on){
+    d.on = capArrastou = true; try { cv.setPointerCapture(e.pointerId); } catch(err){}
+    $('vidPlay').style.visibility = 'hidden';
+    if(!running) d.prep = (async () => {   // guarda o quadro sem a legenda: arrastar só redesenha a legenda por cima
+      capOculta = true; try { await showStill(cursor); } catch(err){} finally { capOculta = false; }
+      const f = document.createElement('canvas'); f.width = cv.width; f.height = cv.height; f.getContext('2d').drawImage(cv, 0, 0); d.fundo = f;
+      capDragDraw();
+    })();
+  }
+  capDragDraw();
+});
+async function capDragFim(){
+  const d = capDrag; capDrag = null; if(!d || !d.on) return;
+  if(S.capy === 0.5) S.cappos = 'meio';
+  $('capPosSeg').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === S.cappos));
+  save(); if(d.prep) await d.prep;
+  $('vidPlay').style.visibility = '';
+  if(!running) showStill(cursor);
+}
+cv.addEventListener('pointerup', capDragFim); cv.addEventListener('pointercancel', capDragFim);
+cv.addEventListener('click', e => { if(capArrastou){ capArrastou = false; return; } if(capEditOnVideo(e)) return; vidToggle(); });
 $('vidPlay').onclick = e => { e.stopPropagation(); vidToggle(); };
 
 // ---------- settings bindings ----------
