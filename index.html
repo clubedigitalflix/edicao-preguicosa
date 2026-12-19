@@ -90,6 +90,8 @@
   #stage{position:relative;isolation:isolate;background:#000;border-radius:12px;overflow:hidden;width:min(100%, calc(34vh*var(--vf, .5625)));margin:0 auto;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
   #stage.perto{touch-action:none;cursor:move}
   #cv{display:block;width:100%;height:auto}
+  #qzLinha{display:flex;align-items:center;justify-content:center;height:40px;margin-top:4px}
+  #qzTudo{font-size:13px;padding:8px 14px}
   #qz{position:absolute;right:0;top:0;z-index:4;display:flex;flex-direction:column;align-items:center;border-radius:12px;background:rgba(26,30,40,.82);border:1px solid var(--line)}
   #qz button{width:46px;min-height:42px;padding:0;background:none;border:0;font-size:22px;font-weight:700;color:var(--txt)}
   #qz #qzVal{font-size:13px;min-height:32px;color:var(--acc)}
@@ -223,7 +225,7 @@
 </style>
 </head>
 <body>
-<header><i class="nome">Edição <span>Preguiçosa</span></i><small id="ver">V56</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
+<header><i class="nome">Edição <span>Preguiçosa</span></i><small id="ver">V57</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
 <main>
   <section class="card" id="startCard">
     <div class="painel">
@@ -274,7 +276,8 @@
       </div>
       <div id="stageBox"><div id="stage"><canvas id="cv"></canvas><button id="vidPlay" class="hidden" aria-label="Tocar o vídeo editado">▶</button></div>
         <div id="qz"><button id="qzMais" aria-label="Aproximar o vídeo">+</button><button id="qzVal" aria-label="Voltar ao tamanho normal">1x</button><button id="qzMenos" aria-label="Afastar o vídeo">−</button></div></div>
-      <div class="hint" id="qzDica" style="text-align:center;margin-top:6px">Dois dedos no vídeo dão zoom.</div>
+      <div id="qzLinha"><div class="hint" id="qzDica" style="margin:0">Dois dedos dão zoom só no pedaço selecionado.</div>
+      <button id="qzTudo" class="hidden">Usar este zoom no vídeo todo</button></div>
       <div id="capBar" role="status"><b id="capBarTxt"></b><div><i></i></div></div>
       <details id="repBox" class="hidden"><summary id="repTit"></summary><div id="repList"></div></details>
       <div id="stats"></div>
@@ -455,7 +458,10 @@ let speechThr = null;
 let rawPcm = null, rawSr = 16000, audioBuf = null;   // audioBuf: áudio em qualidade cheia (toca e exporta)   // áudio original (para a IA da legenda)
 let capWords = [], capGroups = [];   // legenda: palavras [{w,s,e,br}] em tempo do vídeo original
 let angles = [];   // [{src, v}] zoom escolhido na mão para um trecho (nenhum/suave/medio/grande)
-let quadro = {z: 1, x: 0, y: 0};   // zoom feito com os dedos: quanto, e o canto de cima/esquerda da parte que aparece (0 a 1)
+// zoom feito com os dedos, por pedaço: quadros = [{s, e, z, x, y}] no tempo do vídeo original (z = quanto; x, y = canto da parte que aparece, 0 a 1)
+const QNORMAL = {z: 1, x: 0, y: 0};
+let quadros = [], quadro = QNORMAL;   // quadro = o do pedaço que está na tela
+const quadroEm = t => quadros.find(q => t >= q.s && t < q.e) || QNORMAL;
 let titles = [], suggestions = [], nextId = 1, cursor = 0, manual = [], splits = [], hist = [];   // splits = pontos onde a pessoa dividiu; hist = para o Desfazer   // manual = [{s,e,keep}] cortes/restaurações feitos na mão   // cursor = source time selected on timeline
 let logoImg = null, running = false, stopFlag = false;
 let curSeg = 0;
@@ -596,7 +602,7 @@ async function loadFile(f){
   }
   work(0.92, 'Montando a edição (cortes e zoom)…');
   await new Promise(r => setTimeout(r, 30));
-  quadro = {z: 1, x: 0, y: 0}; qPinta(); titles = []; cursor = 0; manual = []; splits = []; hist = []; tlZ = 1; tlLenW = 0; tlDrag = null; tlScrub = null; angles = []; capReset(); tlAviso('');
+  quadros = []; quadro = QNORMAL; qPinta(); titles = []; cursor = 0; manual = []; splits = []; hist = []; tlZ = 1; tlLenW = 0; tlDrag = null; tlScrub = null; angles = []; capReset(); tlAviso('');
   compute();
   paintCap(); musAuto(true);
   work(1, 'Pronto!'); busyMark(null);
@@ -882,6 +888,7 @@ function compute(){
 
 window.__eiVo = () => vo;
 window.__eiQ = () => ({...quadro});
+window.__eiQs = () => quadros.map(q => ({...q}));
 window.__eiRep = () => repTirou.map(x => ({...x, fora: repFora(x)}));
 window.__eiPts = () => pausePoints().map(x => +x.toFixed(2));
 window.__eiPlan = () => zplan.map(b => [+b.t.toFixed(2), b.z]);
@@ -958,6 +965,9 @@ function draw(srcT, outT, k){
   const W = cv.width, H = cv.height, fw = frameSrc ? frameSrc.displayWidth : video.videoWidth, fh = frameSrc ? frameSrc.displayHeight : video.videoHeight;
   const vw = rot % 180 ? fh : fw, vh = rot % 180 ? fw : fh;
   const g = segs[k] || segs[0];
+  // na emenda, o tempo do quadro pode cair um tiquinho fora do pedaço: vale o pedaço k
+  const q0 = quadroEm(Math.abs(srcT - g.s) < 0.04 ? Math.max(srcT, g.s + 1e-3) : Math.abs(srcT - g.e) < 0.04 ? Math.min(srcT, g.e - 1e-3) : srcT);
+  if(q0 !== quadro){ quadro = q0; qPinta(); }
   const z = quadro.z*(1 + zoomAt(outT));
   const act = activeTitle(outT);
   window.__eiLastZ = z;   // diagnóstico
@@ -1203,6 +1213,13 @@ function drawTimeline(playT){
     if(g.roundRect) g.roundRect(xa, y0, xb - xa, hh, Math.min(7*d, (xb - xa)/2)); else g.rect(xa, y0, xb - xa, hh);
     g.fill(); onda(q.s + 1/pps, q.e - 1/pps, q.p + 1/pps, on ? '#ffffff' : 'rgba(255,255,255,.72)');
   });
+  // pedaços com zoom levam a marca do quanto
+  if(quadros.length) peds.forEach(q => {
+    const z = quadroEm((q.s + q.e)/2).z, a = X(q.p), b = X(q.p + q.e - q.s); if(z < 1.001 || b < 0 || a > W || b - a < 20*d) return;
+    const t = (b - a > 46*d ? '🔍' : '') + z.toFixed(1).replace('.0', '').replace('.', ',') + 'x', x = Math.max(a, 0) + 4*d;
+    g.font = `700 ${11*d}px system-ui, sans-serif`; const w = g.measureText(t).width + 8*d; if(x + w > b) return;
+    g.fillStyle = 'rgba(0,0,0,.78)'; g.fillRect(x, y1 - 20*d, w, 16*d); g.fillStyle = '#ffd400'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillText(t, x + 4*d, y1 - 11.5*d);
+  });
   // títulos
   g.fillStyle = '#ffd400';
   for(const t of titles){ const x = X(P(t.src)); g.fillRect(x - d, y0, 2*d, hh); g.beginPath(); g.arc(x, y0 + 5*d, 5*d, 0, 7); g.fill(); }
@@ -1292,8 +1309,9 @@ for(const lado of ['s', 'e']) tlArrasta($(lado === 's' ? 'tlHs' : 'tlHe'), () =>
   splits = splits.filter(x => !(x > a.s + 1e-3 && x < a.e - 1e-3));
   // esticou até encostar no vizinho: continuam sendo dois pedaços
   if(a.junta >= 0 && Math.abs((lado === 's' ? a.s : a.e) - a.junta) < 1e-3 && !splits.some(x => Math.abs(x - a.junta) < 1e-3)){ splits.push(a.junta); splits.sort((x, y) => x - y); }
-  const w = $('tlWrap'), sl = w.scrollLeft, q = tlPps(), perto = tlZ > 1.001;
+  const w = $('tlWrap'), sl = w.scrollLeft, q = tlPps(), perto = tlZ > 1.001, qz = quadroEm((a.s0 + a.e0)/2);
   cursor = lado === 's' ? a.s : Math.max(a.s, a.e - 0.03); compute();
+  if(quadros.length) qTroca(regionAt((a.s + a.e)/2), qz);   // o zoom acompanha o pedaço que cresceu
   if(perto) w.scrollLeft = sl + (tlJunto && lado === 's' ? (a.s0 - a.s)*q : 0);
   await tlIr(cursor);
   tlAviso(`Pedaço ajustado: agora tem ${(a.e - a.s).toFixed(2).replace('.', ',')} s.`);
@@ -1321,7 +1339,7 @@ $('tlVer').onclick = async () => {
   tlAviso(tlJunto ? '' : 'Em preto está o que foi cortado. Toque numa parte preta e em Trazer de volta.');
 };
 // guarda como estava, para o Desfazer
-function guardaHist(q){ hist.push({quadro: q || quadro, manual: manual.slice(), splits: splits.slice(), cursor, tit: titles.map(t => [t, t.src])}); if(hist.length > 100) hist.shift(); }
+function guardaHist(q){ hist.push({quadros: q || quadros, manual: manual.slice(), splits: splits.slice(), cursor, tit: titles.map(t => [t, t.src])}); if(hist.length > 100) hist.shift(); }
 $('splitBtn').onclick = async () => {
   if(exporting || !duration) return;
   const t = running ? lastPlayT : cursor;   // com o vídeo tocando, divide onde ele está
@@ -1342,7 +1360,7 @@ async function stopPlayback(){
 $('addHere').onclick = () => addTitle(snapSrc(cursor));
 // tocou em outro ajuste com o vídeo tocando: para o play sozinho e já aplica o que você tocou
 // (os botões Ouvir, a linha do tempo, cortar/desfazer e os títulos têm o próprio jeito de lidar com isso)
-const KEEP_PLAYING = '[data-a=play], #playBtn, #vidPlay, #qz, #newTop, #newEnd, #expBtn, #tlBox, [data-a=add], .tbox, #capText, #capList';
+const KEEP_PLAYING = '[data-a=play], #playBtn, #vidPlay, #qz, #qzTudo, #newTop, #newEnd, #expBtn, #tlBox, [data-a=add], .tbox, #capText, #capList';
 document.addEventListener('click', async e => {
   if(!running || exporting) return;
   const el = e.target.closest('button, input, label'); if(!el || el.closest(KEEP_PLAYING)) return;
@@ -1392,7 +1410,7 @@ $('cutHere').onclick = async () => {
 };
 $('undoCut').onclick = async () => {
   if(exporting || !hist.length) return; await stopPlayback();
-  const h = hist.pop(); quadro = h.quadro; qPinta(); manual = h.manual; splits = h.splits; h.tit.forEach(([t, x]) => { t.src = x; });
+  const h = hist.pop(); quadros = h.quadros; manual = h.manual; splits = h.splits; h.tit.forEach(([t, x]) => { t.src = x; });
   cursor = h.cursor; compute(); await tlIr(cursor); repPinta(); tlAviso('Desfeito.');
 };
 
@@ -2214,7 +2232,22 @@ async function capDragFim(){
 cv.addEventListener('pointerup', capDragFim); cv.addEventListener('pointercancel', capDragFim);
 cv.addEventListener('click', e => { if(capArrastou){ capArrastou = false; return; } if(capEditOnVideo(e)) return; vidToggle(); });
 
-// ---------- zoom no vídeo com os dedos (vale para o vídeo inteiro e vai para a exportação) ----------
+// ---------- zoom no vídeo com os dedos (vale só para o pedaço selecionado e vai para a exportação) ----------
+function qTroca(r, q){   // troca o zoom do pedaço r; os outros ficam como estão
+  let {s, e} = r; const k = segs.findIndex(g => (s + e)/2 >= g.s && (s + e)/2 < g.e), g = segs[k];
+  // folga nas pausas cortadas ao lado, para um pequeno ajuste no corte não deixar uma ponta sem zoom
+  if(g && s - g.s < 1e-3) s = k ? g.s - Math.min(0.4, (g.s - segs[k-1].e)/2) : 0;
+  if(g && g.e - e < 1e-3) e = k + 1 < segs.length ? g.e + Math.min(0.4, (segs[k+1].s - g.e)/2) : duration + 1;
+  const out = [];
+  for(const x of quadros){
+    if(x.e <= s || x.s >= e){ out.push(x); continue; }
+    if(x.s < s) out.push({...x, e: s}); if(x.e > e) out.push({...x, s: e});
+  }
+  if(q.z > 1.001) out.push({s, e, z: q.z, x: q.x, y: q.y});
+  quadros = out;
+}
+// com o vídeo tocando: para no pedaço que está na tela e o zoom vale para ele
+async function qPara(){ if(!running) return; await stopPlayback(); pausedAt = lastPlayT; await showStill(lastPlayT); }
 const QZMAX = 4;
 let qRaw = null;   // cópia do quadro parado, sem zoom: o gesto só redesenha, sem ler o vídeo de novo
 function qGuarda(){
@@ -2222,25 +2255,29 @@ function qGuarda(){
   try { if(!qRaw) qRaw = document.createElement('canvas'); if(qRaw.width !== cv.width || qRaw.height !== cv.height){ qRaw.width = cv.width; qRaw.height = cv.height; }
     drawRot(qRaw.getContext('2d'), img, rot, 0, 0, qRaw.width, qRaw.height); qRaw.t = cursor; } catch(e){ qRaw = null; }
 }
-function qPinta(){ $('qzVal').textContent = quadro.z.toFixed(1).replace('.0', '').replace('.', ',') + 'x'; $('stage').classList.toggle('perto', quadro.z > 1.001); $('qzDica').textContent = quadro.z > 1.001 ? 'Arraste o vídeo para enquadrar.' : 'Dois dedos no vídeo dão zoom.'; }
+function qPinta(){ const tudo = quadro.z > 1.001 && segs.length + splits.length > 1; $('qzTudo').classList.toggle('hidden', !tudo); $('qzDica').classList.toggle('hidden', tudo); $('qzVal').textContent = quadro.z.toFixed(1).replace('.0', '').replace('.', ',') + 'x'; $('stage').classList.toggle('perto', quadro.z > 1.001); $('qzDica').textContent = quadro.z > 1.001 ? 'Arraste o vídeo para enquadrar este pedaço.' : 'Dois dedos dão zoom só no pedaço selecionado.'; }
 function qPoe(z, x, y){   // nunca menor que o vídeo: assim não aparece nada em volta
   z = clamp(z, 1, QZMAX); if(z < 1.02) z = 1; const m = 1 - 1/z;
-  quadro = {z, x: clamp(x, 0, m), y: clamp(y, 0, m)}; qPinta();
-  if(running || !qRaw || qRaw.t !== cursor) return;   // tocando: o próximo quadro já sai com o zoom novo
+  qTroca(regionAt(cursor), {z, x: clamp(x, 0, m), y: clamp(y, 0, m)}); quadro = quadroEm(cursor); qPinta(); drawTimeline();
+  if(running || !qRaw || qRaw.t !== cursor) return;
   frameSrc = {img: qRaw, displayWidth: qRaw.width, displayHeight: qRaw.height, rot: 0};
   try { draw(cursor, stillOut, segAt(cursor)); } finally { frameSrc = null; }
 }
-const qMudou = a => a.z !== quadro.z || a.x !== quadro.x || a.y !== quadro.y;
-function qFim(antes){ if(!qMudou(antes)) return; guardaHist(antes); if(running) updCutBtn(); else showStill(cursor); }
-function qPasso(f){ if(exporting || !duration) return; const a = quadro, z = clamp(a.z*f, 1, QZMAX), u = a.x + 0.5/a.z, v = a.y + 0.3/a.z; qPoe(z, u - 0.5/z, v - 0.3/z); qFim(a); }
+const qMudou = a => JSON.stringify(a) !== JSON.stringify(quadros);
+function qFim(antes){ if(!qMudou(antes)) return; guardaHist(antes); if(running) updCutBtn(); else showStill(cursor); }   // antes = os zooms de antes do gesto
+async function qPasso(f){ if(exporting || !duration) return; await qPara(); const antes = quadros, a = quadro, z = clamp(a.z*f, 1, QZMAX), u = a.x + 0.5/a.z, v = a.y + 0.3/a.z; qPoe(z, u - 0.5/z, v - 0.3/z); qFim(antes); }
 $('qzMais').onclick = () => qPasso(1.2); $('qzMenos').onclick = () => qPasso(1/1.2);
-$('qzVal').onclick = () => { if(exporting) return; const a = quadro; qPoe(1, 0, 0); qFim(a); };
+$('qzVal').onclick = async () => { if(exporting || !duration) return; await qPara(); const antes = quadros; qPoe(1, 0, 0); qFim(antes); };
+$('qzTudo').onclick = async () => { if(exporting || !duration) return; await qPara(); const antes = quadros; quadros = [{...quadro, s: 0, e: duration + 1}]; qFim(antes); tlAviso('Zoom usado no vídeo todo. Se não gostou, toque em Desfazer.'); };
 { const st = $('stage'); let g = null;   // g = gesto: antes (para o Desfazer), ponto da imagem embaixo dos dedos
   const onde = lista => { const ps = [...lista], r = st.getBoundingClientRect(), n = ps.length; return {
     x: (ps.reduce((q, p) => q + p.clientX, 0)/n - r.left)/r.width, y: (ps.reduce((q, p) => q + p.clientY, 0)/n - r.top)/r.height,
     d: n > 1 ? Math.max(12, Math.hypot(ps[0].clientX - ps[1].clientX, ps[0].clientY - ps[1].clientY)) : 0}; };
-  const pega = ps => { const p = onde(ps); g = {n: ps.length, antes: g ? g.antes : quadro, mexeu: g ? g.mexeu : false, p, d: p.d, z: quadro.z, u: quadro.x + p.x/quadro.z, v: quadro.y + p.y/quadro.z}; };
+  const pega = ps => { const p = onde(ps); g = {n: ps.length, antes: g ? g.antes : quadros, mexeu: g ? g.mexeu : false, p, d: p.d, z: quadro.z, u: quadro.x + p.x/quadro.z, v: quadro.y + p.y/quadro.z}; };
   const anda = ps => {
+    if(g.espera) return;
+    if(running){ const meu = g; g.espera = true; qPara().then(() => { if(g === meu){ g.espera = false; g.novo = true; } }); return; }
+    if(g.novo) pega(ps);   // parou agora: o gesto recomeça no pedaço que ficou na tela
     const p = onde(ps), r = st.getBoundingClientRect();
     if(!g.mexeu && g.n < 2 && Math.hypot((p.x - g.p.x)*r.width, (p.y - g.p.y)*r.height) < 6) return;
     if(!g.mexeu){ g.mexeu = true; $('vidPlay').style.visibility = 'hidden'; }
@@ -2264,7 +2301,7 @@ $('qzVal').onclick = () => { if(exporting) return; const a = quadro; qPoe(1, 0, 
   window.addEventListener('pointerup', e => { if(g && e.pointerType !== 'touch') solta(); });
   let rod = null, rt = 0;
   st.addEventListener('wheel', e => {
-    if(!e.ctrlKey || !pode()) return; e.preventDefault(); if(!rod) rod = quadro;
+    if(!e.ctrlKey || !pode()) return; e.preventDefault(); if(running){ qPara(); return; } if(!rod) rod = quadros;
     const p = onde([e]), z = clamp(quadro.z*Math.exp(-e.deltaY*0.004), 1, QZMAX), u = quadro.x + p.x/quadro.z, v = quadro.y + p.y/quadro.z;
     qPoe(z, u - p.x/z, v - p.y/z); clearTimeout(rt); rt = setTimeout(() => { const a = rod; rod = null; qFim(a); }, 300);
   }, {passive: false});
