@@ -85,20 +85,21 @@
   }
   @media (prefers-reduced-motion:reduce){#pick .seta,#pick b,#expBtn.chama{animation:none}}
   #stage{position:relative;isolation:isolate;background:#000;border-radius:12px;overflow:hidden;display:flex;justify-content:center}
-  #cv{display:block;max-width:100%;max-height:36vh;height:auto}
+  #cv{display:block;max-width:100%;max-height:34vh;height:auto}
 
   #stats{font-size:13px;color:var(--mut);margin-top:8px}
   #stats b{color:var(--txt)}
   #tlBox{margin-top:8px}
   #tlWrap{overflow-x:auto;overflow-y:hidden;border-radius:12px;background:#0a0c11;border:1px solid var(--line);-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y;overscroll-behavior-x:contain;scrollbar-width:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
   #tlWrap::-webkit-scrollbar{display:none}
-  #tlIn{position:relative;height:124px;min-width:100%;cursor:pointer}
-  #tl{position:sticky;left:0;display:block;height:124px}
+  #tlIn{position:relative;height:142px;min-width:100%;cursor:pointer}
+  #tl{position:sticky;left:0;display:block;height:142px}
   #tlPh{position:absolute;top:0;bottom:0;width:0;z-index:3;pointer-events:none}
-  #tlPh::before{content:"";position:absolute;left:-1px;top:8px;bottom:0;width:2px;background:#fff;box-shadow:0 0 4px rgba(0,0,0,.8)}
-  #tlKnob{position:absolute;left:-20px;top:0;width:40px;height:30px;pointer-events:auto;touch-action:none;cursor:ew-resize}
-  #tlKnob::before{content:"";position:absolute;left:12px;top:2px;width:16px;height:18px;background:#fff;border-radius:5px 5px 8px 8px;box-shadow:0 1px 4px rgba(0,0,0,.6)}
-  .tlH{position:absolute;top:24px;bottom:4px;width:20px;z-index:2;background:var(--acc);touch-action:none;cursor:ew-resize}
+  #tlPh::before{content:"";position:absolute;left:-1.5px;top:16px;bottom:0;width:3px;background:#fff;box-shadow:0 0 5px rgba(0,0,0,.9)}
+  #tlKnob{position:absolute;left:-30px;top:0;width:60px;height:38px;pointer-events:auto;touch-action:none;cursor:ew-resize;display:flex;justify-content:center;padding-top:2px}
+  #tlKnob svg{width:32px;height:32px;border-radius:50%;background:#fff;box-shadow:0 2px 7px rgba(0,0,0,.7);fill:none;stroke:#111;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;transition:transform .12s}
+  #tlKnob:active svg{transform:scale(1.18)}
+  .tlH{position:absolute;top:40px;bottom:4px;width:20px;z-index:2;background:var(--acc);touch-action:none;cursor:ew-resize}
   .tlH::before{content:"";position:absolute;top:-4px;bottom:-4px;left:-8px;right:-2px}
   .tlH::after{content:"";position:absolute;left:8.5px;top:50%;width:3px;height:24px;margin-top:-12px;border-radius:2px;background:#111}
   #tlHs{border-radius:8px 0 0 8px}
@@ -204,7 +205,7 @@
 </style>
 </head>
 <body>
-<header><i class="nome">Edição <span>Preguiçosa</span></i><small id="ver">V52</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
+<header><i class="nome">Edição <span>Preguiçosa</span></i><small id="ver">V53</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
 <main>
   <section class="card" id="startCard">
     <div class="painel">
@@ -263,14 +264,14 @@
       <div id="tlBox">
         <div id="tlWrap"><div id="tlIn"><canvas id="tl"></canvas>
           <div id="tlHs" class="tlH hidden" aria-label="Arrastar o início do pedaço"></div><div id="tlHe" class="tlH hidden" aria-label="Arrastar o fim do pedaço"></div>
-          <div id="tlPh"><div id="tlKnob" aria-label="Arrastar a posição"></div></div>
+          <div id="tlPh"><div id="tlKnob" aria-label="Arrastar a posição"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M12 11l-5 5 5 5M20 11l5 5-5 5"/></svg></div></div>
         </div></div>
         <div class="tltools"><button id="splitBtn" class="pri">✂ Dividir aqui</button><button id="cutHere">🗑 Apagar pedaço</button></div>
         <div class="hint" id="tlMsg" role="status"></div>
         <div class="tlzoom"><button id="tlMenos" class="zb" aria-label="Diminuir o zoom">−</button><input type="range" id="tlZoom" min="0" max="100" step="1" value="0" aria-label="Zoom da linha do tempo"><button id="tlMais" class="zb" aria-label="Aumentar o zoom">+</button><button id="tlFit">Pedaço</button><button id="tlAll">Tudo</button></div>
         <div class="tlpos"><button id="tlVolta" aria-label="Voltar um quadro">◀</button><div><b id="tlTempo">0:00,00</b><span id="tlSel"></span></div><button id="tlVai" aria-label="Avançar um quadro">▶</button></div>
         <div class="tltools"><button id="selBtn">▶ Ouvir pedaço</button><button id="undoCut" disabled>↩ Desfazer</button></div>
-        <button id="addHere" style="width:100%;margin-top:8px">+ Título neste ponto</button>
+        <div class="tltools"><button id="addHere">+ Título aqui</button><button id="tlVer">Ver cortados</button></div>
       </div>
     </section>
 
@@ -359,7 +360,7 @@
         <div class="hint" id="musInfo"></div>
         <label class="f">Volume da música: <b id="musVolLbl"></b></label>
         <input type="range" id="musVol" min="1" max="40" step="1">
-        <div class="hint">Começa baixinha (5%) para não atrapalhar a sua voz. Entra e sai suave no começo e no fim do vídeo.</div>
+        <div class="hint">Começa baixinha (7%) para não atrapalhar a sua voz. Entra e sai suave no começo e no fim do vídeo.</div>
       </div>
     </section>
 
@@ -571,7 +572,7 @@ async function loadFile(f){
   }
   work(0.92, 'Montando a edição (cortes e zoom)…');
   await new Promise(r => setTimeout(r, 30));
-  titles = []; cursor = 0; manual = []; splits = []; hist = []; tlZ = 1; tlDrag = null; tlScrub = null; angles = []; capReset(); tlAviso('');
+  titles = []; cursor = 0; manual = []; splits = []; hist = []; tlZ = 1; tlLenW = 0; tlDrag = null; tlScrub = null; angles = []; capReset(); tlAviso('');
   compute();
   paintCap(); musAuto(true);
   work(1, 'Pronto!'); busyMark(null);
@@ -1050,32 +1051,52 @@ async function showStill(t){
 }
 
 // ---------- timeline ----------
-// Mostra o vídeo inteiro. O desenho (canvas) tem só o tamanho da tela e acompanha a rolagem, então o zoom pode ser bem grande.
-const TLPAD = 26, TLRUL = 22, TLPPS = 400;   // folga nas pontas, altura da régua, zoom máximo (pixels por segundo)
-let tlZ = 1, tlDrag = null, tlScrub = null;   // tlDrag = borda sendo arrastada; tlScrub = linha branca sendo arrastada
+// Mostra os pedaços que ficam no vídeo, um encostado no outro e cada um de uma cor ("Ver cortados" mostra o original com os buracos).
+// Aqui "posição" = segundos na linha do tempo; "tempo" = segundos no vídeo original.
+// O desenho (canvas) tem só o tamanho da tela e acompanha a rolagem, então o zoom pode ser bem grande.
+const TLPAD = 26, TLRUL = 38, TLALT = 142, TLPPS = 400;   // folga nas pontas, altura da régua, altura total, zoom máximo (pixels por segundo)
+const TLCORES = [['#2f4d80','#4670b8'], ['#2a6b4f','#3a9870'], ['#5d418c','#8159c4'], ['#8a4f26','#c27136'], ['#236a7a','#3197ae'], ['#853a62','#bd5489']];   // [normal, selecionado]
+let tlZ = 1, tlLenW = 0, tlJunto = true, tlDrag = null, tlScrub = null;   // tlDrag = borda sendo arrastada; tlScrub = linha branca sendo arrastada
 let lastPlayT = 0, pausedAt = null, pvFull = false;
 window.__eiPos = () => ({lastPlayT, pausedAt, running, cursor});
 window.__eiTl = () => ({z: tlZ, pps: tlPps(), splits: splits.slice(), manual: manual.length, hist: hist.length, sel: regionAt(cursor)});
 const tlBase = () => Math.max(50, $('tlWrap').clientWidth - 2*TLPAD);
-const tlPps = () => tlBase()*tlZ/(duration || 1);
-const tlX = t => TLPAD + t*tlPps();
-const tlMax = () => Math.max(1, TLPPS*(duration || 1)/tlBase());
+const tlLen = () => (tlJunto ? outDur : duration) || 1;
+const tlPps = () => tlBase()*tlZ/tlLen();
+const tlPos = t => tlJunto ? srcToOut(t) : t;
+const tlX = t => TLPAD + tlPos(t)*tlPps();
+const tlMax = () => Math.max(1, TLPPS*tlLen()/tlBase());
+function tlTempoDe(p){   // posição → tempo no vídeo original
+  p = clamp(p, 0, Math.max(0, tlLen() - 0.02)); if(!tlJunto) return p;
+  let k = segs.length - 1; while(k > 0 && p < cum[k] - 1e-6) k--;
+  return segs[k].s + Math.max(0, p - cum[k]);
+}
+function tlFica(t){   // com os pedaços juntos, a linha branca nunca para numa parte cortada
+  t = clamp(t, 0, Math.max(0, duration - 0.02)); if(!tlJunto) return t;
+  const g = segs[segs.length - 1]; return t >= g.e - 0.02 ? Math.max(g.s, g.e - 0.02) : snapSrc(t);
+}
 const tempo = t => { const c = Math.round(t*100); return Math.floor(c/6000) + ':' + String(Math.floor(c/100)%60).padStart(2, '0') + ',' + String(c%100).padStart(2, '0'); };
 const tlAviso = t => { $('tlMsg').textContent = t || 'Toque para escolher o ponto. Dois dedos dão zoom. Arraste as bordas amarelas para ajustar.'; };
-function sizeTimeline(){
-  const vw = $('tlWrap').clientWidth, d = window.devicePixelRatio || 1; if(!vw) return;
-  tlZ = clamp(tlZ, 1, tlMax());
+function tlMedidas(){
+  const vw = $('tlWrap').clientWidth, n = tlLen(); if(!vw) return false;
+  if(tlLenW && tlZ > 1.001) tlZ *= n/tlLenW;   // o vídeo encurtou ou esticou: os pedaços continuam do mesmo tamanho na tela
+  tlLenW = n; tlZ = clamp(tlZ, 1, tlMax());
   $('tlIn').style.width = Math.round(2*TLPAD + tlBase()*tlZ) + 'px';
-  tl.style.width = vw + 'px'; tl.width = Math.round(vw*d); tl.height = Math.round(124*d);
   $('tlZoom').value = tlMax() > 1 ? Math.round(100*Math.log(tlZ)/Math.log(tlMax())) : 0;
+  return true;
+}
+function sizeTimeline(){
+  if(!tlMedidas()) return;
+  const vw = $('tlWrap').clientWidth, d = window.devicePixelRatio || 1;
+  tl.style.width = vw + 'px'; tl.width = Math.round(vw*d); tl.height = Math.round(TLALT*d);
   drawTimeline(running ? lastPlayT : undefined);
 }
-// muda o zoom mantendo o tempo t parado no ponto px da tela
-function tlSetZoom(z, t, px){
+// muda o zoom mantendo a posição p parada no ponto px da tela
+function tlSetZoom(z, p, px){
   const w = $('tlWrap');
-  if(t == null){ t = running ? lastPlayT : cursor; const x = tlX(t) - w.scrollLeft; px = x >= 0 && x <= w.clientWidth && tlZ > 1 ? x : w.clientWidth/2; }
-  tlZ = clamp(z, 1, tlMax()); sizeTimeline();
-  w.scrollLeft = tlX(t) - px; drawTimeline(running ? lastPlayT : undefined);
+  if(p == null){ p = tlPos(running ? lastPlayT : cursor); const x = TLPAD + p*tlPps() - w.scrollLeft; px = x >= 0 && x <= w.clientWidth && tlZ > 1 ? x : w.clientWidth/2; }
+  tlZ = clamp(z, 1, tlMax()); tlMedidas();
+  w.scrollLeft = TLPAD + p*tlPps() - px; drawTimeline(running ? lastPlayT : undefined);
 }
 // mantém um tempo (cursor ou ponto tocando) visível quando a linha está aumentada
 function keepVisible(t, center){
@@ -1088,70 +1109,84 @@ $('tlZoom').addEventListener('input', () => tlSetZoom(Math.pow(tlMax(), +$('tlZo
 $('tlMais').onclick = () => tlSetZoom(tlZ*1.7);
 $('tlMenos').onclick = () => tlSetZoom(tlZ/1.7);
 $('tlAll').onclick = () => tlSetZoom(1);
-$('tlFit').onclick = () => { const r = regionAt(cursor), vw = $('tlWrap').clientWidth; tlSetZoom((vw - 90)/(r.e - r.s)/(tlBase()/duration), (r.s + r.e)/2, vw/2); };
+$('tlFit').onclick = () => { const r = regionAt(cursor), vw = $('tlWrap').clientWidth; tlSetZoom((vw - 90)/(r.e - r.s)/(tlBase()/tlLen()), tlPos(r.s) + (r.e - r.s)/2, vw/2); };
 $('tlWrap').addEventListener('scroll', () => drawTimeline(running ? lastPlayT : undefined), {passive: true});
 window.addEventListener('resize', () => { if(!$('editor').classList.contains('hidden')) sizeTimeline(); });
 // zoom com dois dedos (e Ctrl + rodinha no computador)
 { let pin = null; const w = $('tlWrap'), left = () => w.getBoundingClientRect().left;
   const dois = e => { const [a, b] = e.touches; return {d: Math.max(12, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)), x: (a.clientX + b.clientX)/2 - left()}; };
-  w.addEventListener('touchstart', e => { if(e.touches.length !== 2 || tlDrag || tlScrub != null) return; if(e.cancelable) e.preventDefault(); const p = dois(e); pin = {d: p.d, z: tlZ, t: (w.scrollLeft + p.x - TLPAD)/tlPps()}; }, {passive: false});
-  w.addEventListener('touchmove', e => { if(!pin || e.touches.length !== 2) return; if(e.cancelable) e.preventDefault(); const p = dois(e); tlSetZoom(pin.z*p.d/pin.d, pin.t, p.x); }, {passive: false});
+  w.addEventListener('touchstart', e => { if(e.touches.length !== 2 || tlDrag || tlScrub != null) return; if(e.cancelable) e.preventDefault(); const p = dois(e); pin = {d: p.d, z: tlZ, p: (w.scrollLeft + p.x - TLPAD)/tlPps()}; }, {passive: false});
+  w.addEventListener('touchmove', e => { if(!pin || e.touches.length !== 2) return; if(e.cancelable) e.preventDefault(); const p = dois(e); tlSetZoom(pin.z*p.d/pin.d, pin.p, p.x); }, {passive: false});
   for(const ev of ['touchend', 'touchcancel']) w.addEventListener(ev, e => { if(e.touches.length < 2) pin = null; });
   w.addEventListener('wheel', e => { if(!e.ctrlKey) return; e.preventDefault(); const x = e.clientX - left(); tlSetZoom(tlZ*Math.exp(-e.deltaY*0.004), (w.scrollLeft + x - TLPAD)/tlPps(), x); }, {passive: false});
 }
 function drawTimeline(playT){
   if(playT != null) lastPlayT = playT;
-  const W = tl.width, H = tl.height; if(!W || !duration || !segs.length) return;
-  const d = window.devicePixelRatio || 1, g = tctx, sl = $('tlWrap').scrollLeft, pps = tlPps();
-  const X = t => (TLPAD + t*pps - sl)*d, T = x => (x/d + sl - TLPAD)/pps, y0 = (TLRUL + 2)*d, y1 = H - 4*d, hh = y1 - y0;
+  const H = tl.height; if(!tl.width || !duration || !segs.length) return;
+  if(!tlDrag && Math.abs(tlLen() - tlLenW) > 1e-6) tlMedidas();
+  const W = tl.width, d = window.devicePixelRatio || 1, g = tctx, sl = $('tlWrap').scrollLeft, pps = tlPps();
   const ph = tlScrub != null ? tlScrub : playT != null ? playT : cursor;
-  const sel = tlDrag ? {s: tlDrag.s, e: tlDrag.e, kept: true} : regionAt(tlScrub != null ? tlScrub : cursor);
+  let sel = tlDrag ? {s: tlDrag.s, e: tlDrag.e, kept: true} : regionAt(tlScrub != null ? tlScrub : cursor);
+  if(!sel.kept && tlJunto) sel = regionAt(tlFica(cursor));
   const vis = tlDrag ? tlMods(tlDrag).reduce(aplicaCorte, segs) : segs;
-  const t0 = Math.max(0, T(0)), t1 = Math.min(duration, T(W));
+  // pedaços na ordem, com a posição de cada um na linha do tempo
+  const peds = []; let ac = 0;
+  for(const q of vis){
+    const pts = [q.s, ...splits.filter(x => x > q.s + 1e-3 && x < q.e - 1e-3), q.e];
+    if(tlDrag) for(const x of [tlDrag.s, tlDrag.e]) if(x > q.s + 1e-3 && x < q.e - 1e-3 && !pts.some(y => Math.abs(y - x) < 1e-3)) pts.push(x);
+    pts.sort((a, b) => a - b);
+    for(let i = 1; i < pts.length; i++){ const a = pts[i-1], b = pts[i]; peds.push({s: a, e: b, p: tlJunto ? ac : a}); ac += b - a; }
+  }
+  const total = tlJunto ? ac : duration;
+  const P = t => { if(!tlJunto) return t; for(const q of peds){ if(t < q.s) return q.p; if(t < q.e) return q.p + t - q.s; } return ac; };
+  // puxando o começo do pedaço: o fim dele fica parado e a borda acompanha o dedo
+  const off = tlDrag && tlJunto && tlDrag.lado === 's' ? tlDrag.s - tlDrag.s0 : 0;
+  const X = p => (TLPAD + (p + off)*pps - sl)*d, T = x => (x/d + sl - TLPAD)/pps - off, y0 = (TLRUL + 2)*d, y1 = H - 4*d, hh = y1 - y0;
+  const t0 = Math.max(0, T(0)), t1 = Math.min(total, T(W));
   g.clearRect(0, 0, W, H);
   // régua com os segundos
   const st = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600].find(v => v*pps >= 52) || 1200;
   g.font = `${10*d}px system-ui,sans-serif`; g.textBaseline = 'middle';
   for(let k = Math.floor(t0/st); k*st <= t1 + 1e-6; k++){
     const t = k*st, x = X(t);
-    g.fillStyle = '#566074'; g.fillRect(x, (TLRUL - 6)*d, d, 6*d);
-    g.fillStyle = '#9aa3b2'; g.fillText(tempo(t).slice(0, st < 1 ? -1 : -3), x + 3*d, 9*d);
+    g.fillStyle = '#566074'; g.fillRect(x, (TLRUL - 8)*d, d, 8*d);
+    g.fillStyle = '#9aa3b2'; g.fillText(tempo(t).slice(0, st < 1 ? -1 : -3), x + 3*d, (TLRUL - 13)*d);
   }
-  // faixa do vídeo: preto = cortado, azulado = fica; cada divisão separa os pedaços
-  const box = (a, b, cor) => { const xa = Math.max(-20*d, X(a) + .75*d), xb = Math.min(W + 20*d, X(b) - .75*d); g.fillStyle = cor; g.beginPath(); if(g.roundRect) g.roundRect(xa, y0, Math.max(d, xb - xa), hh, Math.min(6*d, Math.max(0, (xb - xa)/2))); else g.rect(xa, y0, Math.max(d, xb - xa), hh); g.fill(); };
-  g.fillStyle = '#000'; g.fillRect(Math.max(0, X(0)), y0, Math.min(W, X(duration)) - Math.max(0, X(0)), hh);
-  for(const q of vis){
-    if(q.e < t0 || q.s > t1) continue;
-    const pts = [q.s, ...splits.filter(x => x > q.s + 1e-3 && x < q.e - 1e-3), q.e];
-    for(let i = 1; i < pts.length; i++){ const m = (pts[i-1] + pts[i])/2; box(pts[i-1], pts[i], sel.kept && m > sel.s && m < sel.e ? '#4b5a80' : '#2a3246'); }
-  }
-  // onda sonora: clara no que fica; com zoom, bem apagada no que foi cortado (ajuda a achar a fala)
-  if(db){
-    const ok = '#cfd8ea', no = '#343a46', zoomed = tlZ >= 2.5; let vi = 0;
-    for(let x = Math.max(0, Math.floor(X(0))); x < W; x++){
-      const ta = T(x), tb = T(x + 1); if(ta >= duration) break;
-      while(vi < vis.length && vis[vi].e <= ta) vi++;
-      const on = vi < vis.length && ta >= vis[vi].s; if(!on && !zoomed) continue;
-      const a = ta/HOP, b = tb/HOP; let m = -120;
-      if(b - a < 1){ const i = Math.floor(a), f = a - i, p = db[clamp(i, 0, db.length - 1)], q = db[clamp(i + 1, 0, db.length - 1)]; m = p + (q - p)*f; }
-      else for(let i = Math.floor(a); i < b && i < db.length; i++) if(db[i] > m) m = db[i];
-      const h = Math.max(d, clamp((m + 60)/60, 0, 1)*hh*0.86);
-      g.fillStyle = on ? ok : no; g.fillRect(x, y0 + (hh - h)/2, 1, h);
+  if(!tlJunto){ g.fillStyle = '#000'; g.fillRect(Math.max(0, X(0)), y0, Math.min(W, X(duration)) - Math.max(0, X(0)), hh); }
+  // som de 10 em 10 ms, desenhado dentro de cada pedaço
+  const onda = (s, e, p, cor) => {
+    if(!db) return; g.fillStyle = cor;
+    for(let x = Math.max(0, Math.ceil(X(p))), fim = Math.min(W, X(p + e - s)); x < fim; x++){
+      const a = (s + T(x) - p)/HOP, b = (s + T(x + 1) - p)/HOP; let m = -120;
+      if(b - a < 1){ const i = Math.floor(a), f = a - i, u = db[clamp(i, 0, db.length - 1)], v = db[clamp(i + 1, 0, db.length - 1)]; m = u + (v - u)*f; }
+      else for(let i = Math.max(0, Math.floor(a)); i < b && i < db.length; i++) if(db[i] > m) m = db[i];
+      const h = Math.max(d, clamp((m + 60)/60, 0, 1)*hh*0.82); g.fillRect(x, y0 + (hh - h)/2, 1, h);
     }
-  }
+  };
+  // partes cortadas (só em "Ver cortados"): o som aparece bem apagado
+  if(!tlJunto){ let u = 0; for(const q of [...vis, {s: duration, e: duration}]){ if(q.s > u && q.s > t0 && u < t1) onda(u, q.s, u, '#3d4452'); u = q.e; } }
+  peds.forEach((q, i) => {
+    const a = X(q.p), b = X(q.p + q.e - q.s); if(b < 0 || a > W) return;
+    const m = (q.s + q.e)/2, on = sel.kept && m > sel.s && m < sel.e;
+    const xa = Math.max(-20*d, a + d), xb = Math.max(xa + d, Math.min(W + 20*d, b - d));
+    g.fillStyle = TLCORES[i % TLCORES.length][on ? 1 : 0]; g.beginPath();
+    if(g.roundRect) g.roundRect(xa, y0, xb - xa, hh, Math.min(7*d, (xb - xa)/2)); else g.rect(xa, y0, xb - xa, hh);
+    g.fill(); onda(q.s + 1/pps, q.e - 1/pps, q.p + 1/pps, on ? '#ffffff' : 'rgba(255,255,255,.72)');
+  });
   // títulos
   g.fillStyle = '#ffd400';
-  for(const t of titles){ const x = X(t.src); g.fillRect(x - d, y0, 2*d, hh); g.beginPath(); g.arc(x, y0 + 5*d, 5*d, 0, 7); g.fill(); }
+  for(const t of titles){ const x = X(P(t.src)); g.fillRect(x - d, y0, 2*d, hh); g.beginPath(); g.arc(x, y0 + 5*d, 5*d, 0, 7); g.fill(); }
   // pedaço selecionado
-  const xa = X(sel.s), xb = X(sel.e);
+  const ps = P(sel.s), pe = ps + sel.e - sel.s, xa = X(ps), xb = X(pe);
   g.strokeStyle = sel.kept ? '#ffd400' : '#ff8a3d'; g.lineWidth = 2.5*d;
   g.strokeRect(Math.max(-9*d, xa), y0, Math.max(2*d, Math.min(W + 9*d, xb) - Math.max(-9*d, xa)), hh);
   // linha branca e bordas de arrastar
-  $('tlPh').style.left = tlX(ph) + 'px';
+  const px = p => TLPAD + (p + off)*pps, pb = tlDrag && tlDrag.lado === 'e' ? pe : P(ph);
+  $('tlPh').style.left = px(pb) + 'px';
   const bordas = sel.kept && !running && !exporting;
   $('tlHs').classList.toggle('hidden', !bordas); $('tlHe').classList.toggle('hidden', !bordas);
-  if(bordas){ $('tlHs').style.left = tlX(sel.s) - 20 + 'px'; $('tlHe').style.left = tlX(sel.e) + 'px'; }
-  $('tlTempo').textContent = tempo(ph);
+  if(bordas){ $('tlHs').style.left = px(ps) - 20 + 'px'; $('tlHe').style.left = px(pe) + 'px'; }
+  $('tlTempo').textContent = tempo(pb);
   $('tlSel').textContent = (sel.kept ? 'pedaço de ' : 'cortado: ') + (sel.e - sel.s).toFixed(2).replace('.', ',') + ' s';
 }
 // mostra a imagem enquanto o dedo arrasta, sempre a mais recente (sem fazer fila)
@@ -1161,7 +1196,7 @@ async function tlStill(t){
   try { while(tlPend != null){ const x = tlPend; tlPend = null; await showStill(x); } } finally { tlBusy = false; }
 }
 async function tlIr(t){   // leva a linha branca até t
-  tlPend = null; tlScrub = null; pausedAt = t = clamp(t, 0, Math.max(0, duration - 0.02)); await showStill(t);
+  tlPend = null; tlScrub = null; pausedAt = t = tlFica(t); await showStill(t);
 }
 // arrastar com o dedo: f(tempo percorrido) enquanto move, fim() quando solta
 function tlArrasta(el, ini, move, fim){
@@ -1183,7 +1218,7 @@ function tlArrasta(el, ini, move, fim){
   el.addEventListener('pointerup', solta); el.addEventListener('pointercancel', solta);
 }
 { let c0 = 0;
-  tlArrasta($('tlKnob'), () => { c0 = tlScrub = cursor; }, dt => { tlScrub = clamp(c0 + dt, 0, duration - 0.02); drawTimeline(); tlStill(tlScrub); }, () => tlIr(tlScrub)); }
+  tlArrasta($('tlKnob'), () => { c0 = tlPos(cursor); tlScrub = cursor; }, dt => { tlScrub = tlTempoDe(c0 + dt); drawTimeline(); tlStill(tlScrub); }, () => tlIr(tlScrub)); }
 // o que muda nos cortes quando uma borda é arrastada
 function tlMods(a){
   const m = [];
@@ -1195,7 +1230,7 @@ for(const lado of ['s', 'e']) tlArrasta($(lado === 's' ? 'tlHs' : 'tlHe'), () =>
   const r = regionAt(cursor), k = segs.findIndex(g => r.s >= g.s - 1e-4 && r.e <= g.e + 1e-4), g = segs[k]; if(!r.kept || !g) return;
   // pode esticar só por cima do que está cortado, até encostar no pedaço vizinho
   const lo = r.s > g.s + 1e-3 ? r.s : k ? segs[k-1].e : 0, hi = r.e < g.e - 1e-3 ? r.e : k + 1 < segs.length ? segs[k+1].s : duration;
-  tlDrag = {s0: r.s, e0: r.e, s: r.s, e: r.e, lo, hi};
+  tlDrag = {lado, s0: r.s, e0: r.e, s: r.s, e: r.e, lo, hi, junta: lado === 's' ? (r.s > g.s + 1e-3 || !k ? -1 : lo) : (r.e < g.e - 1e-3 || k + 1 >= segs.length ? -1 : hi)};
 }, dt => {
   const a = tlDrag; if(!a) return;
   if(lado === 's') a.s = clamp(a.s0 + dt, a.lo, a.e - MINP); else a.e = clamp(a.e0 + dt, a.s + MINP, a.hi);
@@ -1206,25 +1241,36 @@ for(const lado of ['s', 'e']) tlArrasta($(lado === 's' ? 'tlHs' : 'tlHe'), () =>
   guardaHist(); manual.push(...m);
   // a borda antiga deixa de ser uma divisão quando o pedaço cresceu por cima dela
   splits = splits.filter(x => !(x > a.s + 1e-3 && x < a.e - 1e-3));
-  cursor = lado === 's' ? a.s : Math.max(a.s, a.e - 0.03); compute(); await tlIr(cursor);
-  tlAviso(lado === 's' ? `Início ajustado para ${tempo(a.s)}.` : `Fim ajustado para ${tempo(a.e)}.`);
+  // esticou até encostar no vizinho: continuam sendo dois pedaços
+  if(a.junta >= 0 && Math.abs((lado === 's' ? a.s : a.e) - a.junta) < 1e-3 && !splits.some(x => Math.abs(x - a.junta) < 1e-3)){ splits.push(a.junta); splits.sort((x, y) => x - y); }
+  const w = $('tlWrap'), sl = w.scrollLeft, q = tlPps(), perto = tlZ > 1.001;
+  cursor = lado === 's' ? a.s : Math.max(a.s, a.e - 0.03); compute();
+  if(perto) w.scrollLeft = sl + (tlJunto && lado === 's' ? (a.s0 - a.s)*q : 0);
+  await tlIr(cursor);
+  tlAviso(`Pedaço ajustado: agora tem ${(a.e - a.s).toFixed(2).replace('.', ',')} s.`);
 });
 $('tlIn').addEventListener('click', async e => {
   if(exporting || !duration) return;
-  const t = clamp((e.clientX - $('tlIn').getBoundingClientRect().left - TLPAD)/tlPps(), 0, duration - 0.02);
+  const t = tlTempoDe((e.clientX - $('tlIn').getBoundingClientRect().left - TLPAD)/tlPps());
   await stopPlayback();   // se algo estiver tocando, para e vai para o ponto tocado
   tlAviso(''); await tlIr(t);   // a linha branca fica exatamente onde tocou
 });
 // ◀ ▶ andam um quadro por toque; segurando, continuam andando
 for(const [id, q] of [['tlVolta', -1], ['tlVai', 1]]){
   const b = $(id); let tm = null, rep = false;
-  const anda = async () => { if(exporting) return; if(running) await stopPlayback(); const t = clamp((tlScrub != null ? tlScrub : cursor) + q/30, 0, duration - 0.02); tlScrub = t; keepVisible(t); drawTimeline(); if(rep) tlStill(t); else await tlIr(t); };
+  const anda = async () => { if(exporting) return; if(running) await stopPlayback(); const t = tlTempoDe(tlPos(tlScrub != null ? tlScrub : cursor) + q/30); tlScrub = t; keepVisible(t); drawTimeline(); if(rep) tlStill(t); else await tlIr(t); };
   const para = () => { clearTimeout(tm); clearInterval(tm); tm = null; if(rep){ rep = false; if(tlScrub != null) tlIr(tlScrub); } };
   b.addEventListener('pointerdown', () => { para(); tm = setTimeout(() => { rep = true; anda(); tm = setInterval(anda, 90); }, 420); });
   for(const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, () => { if(rep) b.dataset.seg = '1'; para(); });
   b.addEventListener('contextmenu', e => e.preventDefault());
   b.onclick = () => { if(b.dataset.seg){ delete b.dataset.seg; return; } anda(); };
 }
+$('tlVer').onclick = async () => {
+  if(exporting) return; await stopPlayback();
+  tlJunto = !tlJunto; $('tlVer').textContent = tlJunto ? 'Ver cortados' : 'Juntar pedaços';
+  await tlIr(cursor); keepVisible(cursor, true); drawTimeline();
+  tlAviso(tlJunto ? '' : 'Em preto está o que foi cortado. Toque numa parte preta e em Trazer de volta.');
+};
 // guarda como estava, para o Desfazer
 function guardaHist(){ hist.push({manual: manual.slice(), splits: splits.slice(), cursor, tit: titles.map(t => [t, t.src])}); if(hist.length > 100) hist.shift(); }
 $('splitBtn').onclick = async () => {
@@ -1235,7 +1281,7 @@ $('splitBtn').onclick = async () => {
   if(t - q.s < MINP || q.e - t < MINP){ await tlIr(t); tlAviso('Aqui já é a beirada. Leve a linha branca mais para o meio e toque em Dividir.'); return; }
   guardaHist(); splits.push(t); splits.sort((a, b) => a - b);
   await tlIr(t); keepVisible(t);
-  tlAviso(`Dividido em ${tempo(t)}. Divida também do outro lado, toque no pedaço que quer tirar e em Apagar.`);
+  tlAviso(`Dividido em ${tempo(tlPos(t))}. Divida também do outro lado, toque no pedaço que quer tirar e em Apagar.`);
 };
 // para a prévia/trecho que estiver tocando (nunca a exportação) e espera terminar
 let exporting = false, interrupted = false;
@@ -1291,7 +1337,8 @@ $('cutHere').onclick = async () => {
   for(const x of [q.s, q.e]) if(x > 0.001 && x < duration - 0.001 && !splits.some(y => Math.abs(y - x) < 1e-4)) splits.push(x);
   splits.sort((a, b) => a - b);
   manual.push({s: q.s, e: q.e, keep: !q.kept});
-  compute(); await tlIr(cursor);
+  // apagou com os pedaços juntos: a linha branca vai para a emenda, no começo do pedaço seguinte
+  compute(); await tlIr(q.kept && tlJunto ? q.e : cursor); keepVisible(cursor);
   tlAviso(q.kept ? `Pedaço de ${(q.e - q.s).toFixed(2).replace('.', ',')} s apagado. Se errou, toque em Desfazer.` : 'O pedaço voltou para o vídeo.');
 };
 $('undoCut').onclick = async () => {
