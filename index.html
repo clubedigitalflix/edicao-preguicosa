@@ -105,10 +105,13 @@
   #tlHs{border-radius:8px 0 0 8px}
   #tlHe{border-radius:0 8px 8px 0}
   #tlHe::before{left:-2px;right:-8px}
-  .tlzoom{display:flex;align-items:center;gap:8px;margin-top:8px}
-  .tlzoom input{flex:1;min-width:0}
-  .tlzoom button{padding:8px 11px;font-size:13px;flex:none}
-  .tlzoom .zb{width:38px;padding:6px 0;font-size:19px;line-height:1.2}
+  .tlzoom{display:flex;align-items:center;gap:4px;margin:0 0 6px}
+  .tlzoom button{flex:none;width:30px;height:38px;padding:0;background:none;color:var(--txt);font-size:23px;line-height:1}
+  .tlzoom input{flex:1;min-width:0;height:38px;margin:0;background:none;-webkit-appearance:none;appearance:none}
+  .tlzoom input::-webkit-slider-runnable-track{height:8px;border-radius:4px;background:#3a4152}
+  .tlzoom input::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;margin-top:-10px;border-radius:50%;background:var(--acc);border:0;box-shadow:0 2px 6px rgba(0,0,0,.6)}
+  .tlzoom input::-moz-range-track{height:8px;border-radius:4px;background:#3a4152}
+  .tlzoom input::-moz-range-thumb{width:28px;height:28px;border-radius:50%;background:var(--acc);border:0}
   .tlpos{display:flex;align-items:center;gap:8px;margin-top:8px}
   .tlpos button{flex:none;width:48px;padding:8px 0;font-size:17px;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
   .tlpos div{flex:1;text-align:center;font-size:12px;color:var(--mut);line-height:1.25}
@@ -205,7 +208,7 @@
 </style>
 </head>
 <body>
-<header><i class="nome">Edição <span>Preguiçosa</span></i><small id="ver">V53</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
+<header><i class="nome">Edição <span>Preguiçosa</span></i><small id="ver">V54</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
 <main>
   <section class="card" id="startCard">
     <div class="painel">
@@ -262,13 +265,13 @@
       <div id="capBar" role="status"><b id="capBarTxt"></b><div><i></i></div></div>
       <div id="stats"></div>
       <div id="tlBox">
+        <div class="tlzoom"><button id="tlMenos" aria-label="Diminuir o zoom">−</button><input type="range" id="tlZoom" min="0" max="100" step="1" value="0" aria-label="Zoom da linha do tempo"><button id="tlMais" aria-label="Aumentar o zoom">+</button></div>
         <div id="tlWrap"><div id="tlIn"><canvas id="tl"></canvas>
           <div id="tlHs" class="tlH hidden" aria-label="Arrastar o início do pedaço"></div><div id="tlHe" class="tlH hidden" aria-label="Arrastar o fim do pedaço"></div>
           <div id="tlPh"><div id="tlKnob" aria-label="Arrastar a posição"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M12 11l-5 5 5 5M20 11l5 5-5 5"/></svg></div></div>
         </div></div>
         <div class="tltools"><button id="splitBtn" class="pri">✂ Dividir aqui</button><button id="cutHere">🗑 Apagar pedaço</button></div>
         <div class="hint" id="tlMsg" role="status"></div>
-        <div class="tlzoom"><button id="tlMenos" class="zb" aria-label="Diminuir o zoom">−</button><input type="range" id="tlZoom" min="0" max="100" step="1" value="0" aria-label="Zoom da linha do tempo"><button id="tlMais" class="zb" aria-label="Aumentar o zoom">+</button><button id="tlFit">Pedaço</button><button id="tlAll">Tudo</button></div>
         <div class="tlpos"><button id="tlVolta" aria-label="Voltar um quadro">◀</button><div><b id="tlTempo">0:00,00</b><span id="tlSel"></span></div><button id="tlVai" aria-label="Avançar um quadro">▶</button></div>
         <div class="tltools"><button id="selBtn">▶ Ouvir pedaço</button><button id="undoCut" disabled>↩ Desfazer</button></div>
         <div class="tltools"><button id="addHere">+ Título aqui</button><button id="tlVer">Ver cortados</button></div>
@@ -1076,7 +1079,7 @@ function tlFica(t){   // com os pedaços juntos, a linha branca nunca para numa 
   const g = segs[segs.length - 1]; return t >= g.e - 0.02 ? Math.max(g.s, g.e - 0.02) : snapSrc(t);
 }
 const tempo = t => { const c = Math.round(t*100); return Math.floor(c/6000) + ':' + String(Math.floor(c/100)%60).padStart(2, '0') + ',' + String(c%100).padStart(2, '0'); };
-const tlAviso = t => { $('tlMsg').textContent = t || 'Toque para escolher o ponto. Dois dedos dão zoom. Arraste as bordas amarelas para ajustar.'; };
+const tlAviso = t => { $('tlMsg').textContent = t || 'Toque para escolher o ponto. A barrinha ou dois dedos dão zoom. Arraste as bordas amarelas para ajustar.'; };
 function tlMedidas(){
   const vw = $('tlWrap').clientWidth, n = tlLen(); if(!vw) return false;
   if(tlLenW && tlZ > 1.001) tlZ *= n/tlLenW;   // o vídeo encurtou ou esticou: os pedaços continuam do mesmo tamanho na tela
@@ -1108,8 +1111,6 @@ function keepVisible(t, center){
 $('tlZoom').addEventListener('input', () => tlSetZoom(Math.pow(tlMax(), +$('tlZoom').value/100)));
 $('tlMais').onclick = () => tlSetZoom(tlZ*1.7);
 $('tlMenos').onclick = () => tlSetZoom(tlZ/1.7);
-$('tlAll').onclick = () => tlSetZoom(1);
-$('tlFit').onclick = () => { const r = regionAt(cursor), vw = $('tlWrap').clientWidth; tlSetZoom((vw - 90)/(r.e - r.s)/(tlBase()/tlLen()), tlPos(r.s) + (r.e - r.s)/2, vw/2); };
 $('tlWrap').addEventListener('scroll', () => drawTimeline(running ? lastPlayT : undefined), {passive: true});
 window.addEventListener('resize', () => { if(!$('editor').classList.contains('hidden')) sizeTimeline(); });
 // zoom com dois dedos (e Ctrl + rodinha no computador)
