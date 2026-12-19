@@ -65,6 +65,36 @@
   #instTela button{width:100%;margin-top:10px;padding:14px;font-size:16px}
   #startCard h1{font-size:22px;line-height:1.3;font-weight:800;margin:16px auto 0;max-width:330px;text-wrap:balance}
   #startCard h1 span{color:var(--acc)}
+  header #volta{display:inline-flex;align-items:center;gap:3px;margin:-5px 0 -5px -8px;padding:7px 12px 7px 5px;font-size:15px;font-weight:700;background:none}
+  #volta svg{width:20px;height:20px;fill:none;stroke:var(--acc);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+  body.editando header .nome{display:none}
+  /* tela inicial com projetos: novo vídeo em cima, projetos logo abaixo */
+  #startCard.temProj{justify-content:flex-start;text-align:left}
+  #startCard.temProj .painel{display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:18px}
+  #startCard.temProj .painel::after{content:"Descanse, que nós editamos o vídeo para você.";font-size:16px;font-weight:800;line-height:1.3;text-wrap:balance}
+  #startCard.temProj .logo{width:74px;margin:0;flex:none}
+  #startCard.temProj :is(.faz,h1,.seta,#pick small){display:none}
+  #startCard.temProj #pick b{text-align:center;animation:none}
+  #startCard.temProj .brand{margin-top:auto;padding-top:18px}
+  #projBox h2{margin:22px 0 10px;color:var(--txt);font-size:18px;text-transform:none;letter-spacing:0}
+  #projBox .hint{text-align:center;margin:14px 0 0}
+  #projLista{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .projIt{position:relative;border-radius:16px;overflow:hidden;background:#222838;border:1px solid rgba(255,255,255,.1)}
+  .projIt .abre{display:block;width:100%;padding:0;background:none;border-radius:0;text-align:left;font-weight:400}
+  .projIt .capa{position:relative;display:block;height:170px;background:#0c0e14 center/cover no-repeat}
+  .projIt .capa i{position:absolute;right:8px;bottom:8px;padding:2px 7px;border-radius:6px;background:rgba(0,0,0,.72);font-style:normal;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
+  .projIt .txt{display:block;padding:9px 40px 11px 11px}
+  .projIt b,.projIt small{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  .projIt b{font-size:15px}
+  .projIt small{font-size:12px;color:#b4bccb;margin-top:1px}
+  .projIt .mais{position:absolute;right:0;bottom:4px;width:44px;height:48px;padding:0;background:none;font-size:22px;line-height:1}
+  #projMenu{position:fixed;inset:0;z-index:60;background:rgba(5,7,11,.72);display:flex;align-items:flex-end;justify-content:center}
+  #projMenu>div{width:100%;max-width:560px;background:#222838;border:1px solid rgba(255,255,255,.14);border-bottom:0;border-radius:22px 22px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom))}
+  #projMenu h2{color:var(--txt);font-size:18px;text-transform:none;letter-spacing:0}
+  #projMenu input{text-transform:none;font-size:16px}
+  #projMenu button{width:100%;margin-top:10px;padding:14px;font-size:16px}
+  #projMenu .apaga{background:rgba(255,77,94,.16);color:#ff8a95}
+  #projMenu .apaga.certeza{background:var(--red);color:#fff}
   #pick{display:block;cursor:pointer;margin-top:12px}
   #pick .seta{display:block;width:34px;height:40px;margin:0 auto 12px;animation:seta 1.3s ease-in-out infinite}
   #pick b{display:block;margin:0 auto;padding:17px 16px;border-radius:16px;box-shadow:0 8px 24px rgba(255,212,0,.22);background:var(--acc);color:#111;font-size:19px;font-weight:800}
@@ -227,7 +257,7 @@
 </style>
 </head>
 <body>
-<header><i class="nome">Edição <span>Preguiçosa</span></i><small id="ver">V59</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
+<header><button id="volta" class="hidden" aria-label="Voltar para os projetos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Projetos</button><i class="nome">Edição <span>Preguiçosa</span></i><small id="ver">V60</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
 <main>
   <section class="card" id="startCard">
     <div class="painel">
@@ -243,11 +273,16 @@
     <h1>Descanse, que nós <span>editamos o vídeo</span> para você.</h1>
     <label id="pick">
       <svg class="seta" viewBox="0 0 44 52" fill="none" stroke="#ffd400" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 5v41M5 29l17 17 17-17"/></svg>
-      <b>Escolher vídeo</b>
+      <b id="pickTxt">Escolher vídeo</b>
       <small>Tudo é feito no seu aparelho. Seu vídeo não é enviado para a internet.</small>
       <input type="file" id="file" accept="video/*" hidden>
     </label>
     <div id="loadStatus" class="hint"></div>
+    <div id="projBox" class="hidden">
+      <h2>Seus projetos</h2>
+      <div id="projLista"></div>
+      <p class="hint">Tudo é salvo sozinho enquanto você edita. Os projetos ficam só neste aparelho.</p>
+    </div>
     <div id="instBox" class="hidden">
       <button id="instBtn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg><span>Baixar o aplicativo</span></button>
       <div id="instMsg" class="hint hidden" role="status"></div>
@@ -255,13 +290,13 @@
     <div class="brand">um produto <img src="img/clube-digital-flix.png" alt="Clube Digital Flix"></div>
   </section>
   <section class="card hidden" id="workCard">
-    <h2 style="color:var(--txt);font-size:17px;text-transform:none;letter-spacing:0">Editando seu vídeo…</h2>
+    <h2 id="workTit" style="color:var(--txt);font-size:17px;text-transform:none;letter-spacing:0">Editando seu vídeo…</h2>
     <div id="workBar"><i></i></div>
     <div id="workPct">0%</div>
     <div class="hint" id="workMsg" style="text-align:center">Abrindo o vídeo…</div>
     <button class="pri hidden" id="workTap" style="width:100%;margin-top:12px">▶ Toque aqui para continuar</button>
     <div id="lazyLine" aria-live="polite"></div>
-    <div class="hint" style="text-align:center;margin-top:10px"><b>Não precisa fazer nada:</b> o app já está cortando e editando o vídeo sozinho. Quando terminar, ele mostra o vídeo pronto.<br>Deixe esta tela aberta. Tudo é feito no seu aparelho.</div>
+    <div class="hint" id="workHint" style="text-align:center;margin-top:10px"><b>Não precisa fazer nada:</b> o app já está cortando e editando o vídeo sozinho. Quando terminar, ele mostra o vídeo pronto.<br>Deixe esta tela aberta. Tudo é feito no seu aparelho.</div>
     <div class="brand">um produto <img src="img/clube-digital-flix.png" alt="Clube Digital Flix"></div>
   </section>
 
@@ -445,7 +480,8 @@ if(!S.v11){ S.v11 = 1; S.cap = 'sim'; S.mus = 'sim'; S.musFix = false; S.musId =
 if(!S.v12){ S.v12 = 1; if(S.capsize === 'pequeno') S.capsize = 'medio'; }   // tamanhos da legenda desceram um degrau: o antigo pequeno agora se chama médio
 if(!S.v13){ S.v13 = 1; if(S.mvol === 5) S.mvol = 7; }   // novo padrão da música: 7% (quem mexeu no volume continua com o seu)
 if(!S.v14){ S.v14 = 1; S.capsize = 'pequeno'; S.capcol = 'classica'; }   // novo padrão da legenda: pequena e branca
-const save = () => { try { localStorage.setItem('ei-settings', JSON.stringify(S)); } catch(e){} };
+let projAntigo = false;   // projeto reaberto: os ajustes dele não mudam o padrão dos próximos vídeos
+const save = () => { if(projAntigo) return; try { localStorage.setItem('ei-settings', JSON.stringify(S)); } catch(e){} };
 
 // ---------- state ----------
 let srcFile = null, frameSrc = null, expInfo = '';   // arquivo escolhido; quadro vindo do decodificador (exportação)
@@ -470,23 +506,26 @@ const fmt = t => { t = Math.max(0, t); const m = Math.floor(t/60), s = t - m*60;
 const easeOutCubic = x => 1 - Math.pow(1-x, 3);
 const easeOutBack = x => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3*Math.pow(x-1,3) + c1*Math.pow(x-1,2); };
 
+const segPinta = [];
 function bindSeg(id, key, onChange){
   const el = $(id);
   const paint = () => el.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === S[key]));
   el.addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; S[key] = b.dataset.v; save(); paint(); onChange && onChange(); });
-  paint();
+  segPinta.push(paint); paint();
 }
 
 // ---------- load video ----------
 $('file').addEventListener('change', async e => {
-  const f = e.target.files[0]; if(!f) return;
-  await loadFile(f);
+  const f = e.target.files[0], pj = projPend; projPend = null; if(!f) return;
+  if(running) await stopPlayback();
+  await projSalva();
+  await loadFile(f, pj);
   e.target.value = '';
 });
 // enquanto digita (título, legenda), esconde a barra "Exportar vídeo" para não cobrir o campo
 document.addEventListener('focusin', e => { if(e.target.matches('input[type=text], textarea, input:not([type])')){ document.body.classList.add('typing'); setTimeout(() => e.target.scrollIntoView({block: 'center', behavior: 'smooth'}), 300); } });
 document.addEventListener('focusout', () => setTimeout(() => { const a = document.activeElement; if(!a || !a.matches('input[type=text], textarea, input:not([type])')) document.body.classList.remove('typing'); }, 50));
-$('newTop').onclick = $('newEnd').onclick = () => { if(exporting) return; stopFlag = true; $('file').click(); };
+$('newTop').onclick = $('newEnd').onclick = () => { if(exporting) return; projPend = null; stopFlag = true; $('file').click(); };
 
 // prévia em resolução menor (mais leve no celular); exportação em resolução cheia
 const ANDROID = /Android/i.test(navigator.userAgent);
@@ -533,15 +572,16 @@ function work(p, msg){
 }
 // enquanto o aparelho lê o áudio (sem como medir), a barra anda devagar até o limite
 function creep(to){ clearInterval(workTimer); workTimer = setInterval(() => work(workP + (to - workP)*0.04), 250); }
-async function loadFile(f){
-  srcFile = f;
+async function loadFile(f, pj){   // pj = projeto salvo que está sendo reaberto
+  projLendo = true; proj = null; srcFile = f;
+  $('workTit').textContent = pj ? 'Abrindo seu projeto…' : 'Editando seu vídeo…'; $('workHint').classList.toggle('hidden', !!pj);
   const st = $('loadStatus');
   st.textContent = '';
   $('result').classList.add('hidden');
-  $('startCard').classList.add('hidden'); $('editor').classList.add('hidden'); $('bar').style.display = 'none'; $('newTop').classList.add('hidden');
+  $('startCard').classList.add('hidden'); $('editor').classList.add('hidden'); $('bar').style.display = 'none'; $('newTop').classList.add('hidden'); $('volta').classList.add('hidden'); document.body.classList.remove('editando');
   busyMark('load');
   $('workCard').classList.remove('hidden'); workP = 0; work(0.02, 'Abrindo o vídeo…'); creep(0.08); lazyStart();
-  const fail = msg => { busyMark(null); clearInterval(workTimer); lazyStop(); $('workCard').classList.add('hidden'); $('startCard').classList.remove('hidden'); st.textContent = msg; };
+  const fail = msg => { busyMark(null); clearInterval(workTimer); lazyStop(); $('workCard').classList.add('hidden'); $('startCard').classList.remove('hidden'); st.textContent = msg; projLendo = false; srcFile = null; duration = 0; projLista(); };
   if(fileURL) URL.revokeObjectURL(fileURL);
   if(proxyURL){ URL.revokeObjectURL(proxyURL); proxyURL = null; }
   pxChunks = null; pxCfg = null; pxFailed = 0; stillClose();
@@ -555,6 +595,9 @@ async function loadFile(f){
     });
   } catch(err){ fail(err.message); return; }
   duration = video.duration;
+  if(pj && pj.durVid && Math.abs(pj.durVid - duration) > 0.5){ fail('Este não é o mesmo vídeo do projeto “' + pj.nome + '”. Abra o projeto de novo e escolha o vídeo certo.'); return; }
+  const an = pj && await bdPega(pj.id + ':an');
+  anPronta = an || null;
   const origW = video.videoWidth, origH = video.videoHeight;
   // alguns celulares só mostram a imagem depois que o vídeo "tocou" um instante
   for(const v of vids){ try { v.muted = true; await v.play(); v.pause(); } catch(e){} }
@@ -568,8 +611,11 @@ async function loadFile(f){
   // 1º jeito: ler o áudio do arquivo de uma vez (rápido). Alguns celulares recusam; aí tenta de outro jeito.
   const t0 = performance.now(), limit = Math.round(12000 + duration*400);   // ex.: vídeo de 1 min → até 36 s por tentativa
   const tick = setInterval(() => { if(workP < 0.4) $('workMsg').textContent = `Lendo o áudio do vídeo… (${Math.round((performance.now() - t0)/1000)} s)`; }, 1000);
+  if(an && an.som){   // este aparelho só leu o áudio "ouvindo" o vídeo: usa a cópia guardada
+    try { a = await analyzeAudio({chans: an.som.map(c => Float32Array.from(c, v => v/32767)), sr: an.sr}, prog, 'pcm'); how = an.how; } catch(err){ console.warn(err); }
+  }
   // 1º: a faixa de áudio direto do arquivo, com o tempo exato (mais preciso e rápido)
-  if(window.AudioDecoder){
+  if(!a && window.AudioDecoder){
     try { a = await analyzeAudio(await withTimeout(decodeFileAudio(f, q => work(0.1 + 0.3*q, 'Lendo o áudio do vídeo…')), limit, 'ler o áudio do arquivo'), prog, 'arquivo'); how = 'arquivo'; }
     catch(err){ console.warn(err); errs.push('arquivo: ' + (err && (err.message || err.name) || err)); }
   }
@@ -583,7 +629,7 @@ async function loadFile(f){
     try { a = await analyzeAudio(await captureAudio(), prog, 'pcm'); how = 'captura' + (capShift ? ` (${capShift} realinhamentos)` : ''); }
     catch(err){ console.warn(err); errs.push('captura: ' + (err && (err.name + ' ' + (err.message || '')) || err)); }
   }
-  const audioOk = !!a;
+  const audioOk = !!a; anPronta = null;
   if(a){ db = a.db; vo = a.vo; pl = a.pl; }
   clearInterval(workTimer);
   // vídeo pesado: faz a cópia leve para a prévia não travar (o som da prévia vem do áudio guardado)
@@ -592,7 +638,8 @@ async function loadFile(f){
     const tp = performance.now();
     try {
       work(0.9, 'Deixando a prévia leve…');
-      const u = await makeProxy(q => work(0.9 + 0.08*q, `Deixando a prévia leve… ${Math.round(q*100)}%`));
+      let guardada = null; if(pj) try { guardada = await pxDaCopia(await bdPega(pj.id + ':px')); } catch(e){ console.warn(e); }
+      const u = guardada || await makeProxy(q => work(0.9 + 0.08*q, `Deixando a prévia leve… ${Math.round(q*100)}%`));
       proxyURL = u; await setSource(proxyURL);
       pxInfo = ` · prévia leve ${video.videoWidth}x${video.videoHeight} (${((performance.now() - tp)/1000).toFixed(0)} s)`;
     } catch(err){ console.warn(err); pxInfo = ' · prévia leve falhou: ' + (err && err.message || err); try { await setSource(fileURL); } catch(e){} }
@@ -601,8 +648,11 @@ async function loadFile(f){
   work(0.92, 'Montando a edição (cortes e zoom)…');
   await new Promise(r => setTimeout(r, 30));
   itens.forEach(itSolta); itens = []; itSel(null); quadros = []; quadro = QNORMAL; qPinta(); titles = []; cursor = 0; manual = []; splits = []; hist = []; tlZ = 1; tlLenW = 0; tlDrag = null; tlScrub = null; angles = []; capReset(); tlAviso('');
+  if(pj){ work(0.95, 'Abrindo seu projeto…'); projAjustes(JSON.parse(pj.estado).S); await projAplica(pj); }
+  else if(projAntigo) projAjustes(null);
   compute();
-  paintCap(); musAuto(true);
+  if(pj){ capRefresh(); if(capWords.length) $('capStatus').textContent = '✅ Legenda pronta. Confira as frases abaixo.'; }
+  paintCap(); if(pj) projMusica(pj); else musAuto(true);
   work(1, 'Pronto!'); busyMark(null);
   const red = duration - outDur;
   $('readyTitle').textContent = !audioOk ? '⚠️ Não consegui cortar este vídeo' : segs.length > 1 ? '✅ Pronto! Seu vídeo já foi editado.' : '⚠️ Nenhum corte foi feito';
@@ -613,14 +663,19 @@ async function loadFile(f){
   const ruim = !audioOk || segs.length < 2;
   $('readyMsg').classList.toggle('hidden', !ruim && !big); $('readyDiag').classList.toggle('hidden', !ruim);
   if(!ruim) $('readyMsg').textContent = '';
+  $('readyCard').classList.toggle('hidden', !!pj && !ruim);
   if(big) $('readyMsg').textContent += ' Este vídeo está em 4K, que é bem pesado para o celular. Se travar, grave em 1080p (no iPhone: Ajustes › Câmera › Gravar Vídeo › 1080p a 30 qps).';
   await new Promise(r => setTimeout(r, 350));
   $('workCard').classList.add('hidden'); lazyStop();
-  $('editor').classList.remove('hidden'); $('newTop').classList.remove('hidden');
+  $('editor').classList.remove('hidden'); $('newTop').classList.remove('hidden'); $('volta').classList.remove('hidden'); document.body.classList.add('editando');
+  try { if(!(history.state && history.state.ed)) history.pushState({ed: 1}, ''); } catch(e){}   // o "voltar" do celular leva para os projetos
   $('bar').style.display = 'block';
   window.scrollTo(0, 0);
   sizeTimeline();
-  await showStill(segs.length ? segs[0].s : 0);
+  await showStill(pj ? tlFica(clamp(pj.cursor || 0, 0, duration)) : segs.length ? segs[0].s : 0);
+  projLendo = false;
+  if(pj){ proj = pj; projAberto(pj.id); if(!pj.temVideo) projGuarda(pj, f, a, how); else if(pxChunks && !pj.temPx) projPx(pj); }
+  else projCria(f, a, how);
 }
 
 // lê o áudio "ouvindo" o vídeo tocar em silêncio (para celulares que não leem o arquivo direto).
@@ -698,6 +753,7 @@ async function analyzeAudio(buf, onProg, mode, limit){
     if(!ab || !ab.length) throw new Error('áudio vazio');
   }
   audioBuf = ab; rawPcm = ab.getChannelData(0); rawSr = ab.sampleRate;
+  if(anPronta) return anPronta;   // projeto reaberto: a análise já estava guardada
   // 2) keep only the voice band (cuts hum, fan, traffic rumble and hiss), already at 16 kHz
   let data, sr = 16000;
   try {
@@ -1623,6 +1679,7 @@ $('midFile').addEventListener('change', async e => {
   if(srcFile !== deste || exporting){ itSolta(o); return; }
   await stopPlayback(); guardaHist();
   o.id = nextId++; o.src = itOnde(0.6); o.dur = Math.min(o.el ? o.vdur : ITDUR, outDur - srcToOut(o.src)); Object.assign(o, itMedida(o, 'cheia'));
+  o.mid = 'm' + Date.now().toString(36); if(proj) bdPoe(proj.id + ':' + o.mid, f).catch(e => { console.warn(e); tlAviso('O celular está sem espaço: este arquivo inserido não ficou guardado no projeto.'); });
   o.cam = itCamada(o); itens.push(o); itSel({k: 'm', id: o.id}); await tlIr(o.src); keepVisible(o.src);
   tlAviso(`${o.el ? 'Vídeo inserido' : 'Imagem inserida'}. Arraste a barrinha na linha do tempo para mudar de lugar.`);
 });
@@ -2533,7 +2590,7 @@ $('musVol').addEventListener('input', () => { S.mvol = +$('musVol').value; $('mu
 $('musFile').addEventListener('change', async e => {
   const f = e.target.files[0]; if(!f) return; e.target.value = '';
   $('musInfo').textContent = 'Carregando a música…';
-  try { musBuf = await musDecode(await f.arrayBuffer()); musName = f.name.replace(/\.[^.]+$/, ''); S.musId = 'celular'; S.musFix = true; save(); $('musInfo').textContent = `Tocando no vídeo: ${musName} (do seu celular)`; }
+  try { musBuf = await musDecode(await f.arrayBuffer()); musArq = f; if(proj) bdPoe(proj.id + ':musica', f).catch(console.warn); musName = f.name.replace(/\.[^.]+$/, ''); S.musId = 'celular'; S.musFix = true; save(); $('musInfo').textContent = `Tocando no vídeo: ${musName} (do seu celular)`; }
   catch(err){ $('musInfo').textContent = 'Não consegui abrir esse arquivo de música. Tente um MP3 ou M4A.'; }
   musPaint();
 });
@@ -2581,16 +2638,48 @@ function ensureAudio(){
 // o motor de som (teclado, notificação). Isto roda DENTRO do toque: pede som de mídia, recria o
 // motor se ele foi interrompido e toca um silêncio curtinho para destravar.
 try { if(navigator.audioSession) navigator.audioSession.type = 'playback'; } catch(e){}   // som de mídia: ignora a chave de silêncio
+// acVelho: o app ficou em segundo plano ou o som parou no meio. O motor de som antigo pode voltar "tocando" com o
+// relógio congelado (a prévia travava assim), então o próximo play começa sempre com um motor novo.
+let acVelho = false;
+function somNovo(){
+  acVelho = false; try { actx && actx.close().catch(() => {}); } catch(e){}
+  actx = null;
+  if(elemSrc){   // este player estava ligado ao motor antigo e não pode ser religado: troca por um novo
+    elemSrc = null; const v = vids[0], n = v.cloneNode(); n.muted = true; v.replaceWith(n); vids[0] = n; if(curV === 0) video = n;
+  }
+  ensureAudio();
+}
 function unlockAudio(){
   try { if(navigator.audioSession) navigator.audioSession.type = 'playback'; } catch(e){}
   ensureAudio();
-  if(actx.state === 'closed' || actx.state === 'interrupted'){
-    try { actx.close(); } catch(e){}
-    actx = null; elemSrc = null; ensureAudio();
-  }
+  if(acVelho || actx.state === 'closed' || actx.state === 'interrupted') somNovo();
   try { actx.resume(); } catch(e){}
   try { const b = actx.createBuffer(1, 1, actx.sampleRate), n = actx.createBufferSource(); n.buffer = b; n.connect(actx.destination); n.start(0); } catch(e){}
 }
+// o relógio do som está mesmo andando? (só o estado "running" não garante)
+async function somAnda(){
+  if(actx.state !== 'running'){ try { await withTimeout(actx.resume(), 1500, 'som'); } catch(e){} }
+  const a = actx.currentTime, t = performance.now();
+  while(performance.now() - t < 500){ if(actx.currentTime > a) return true; await new Promise(r => setTimeout(r, 10)); }
+  return false;
+}
+// saiu do app: para a prévia e guarda o ponto. Voltou: recomeça limpo, mostra o ponto onde estava e o ▶ funciona
+let voltaT = null, saiuT = -1;
+async function appVoltou(){
+  pxFailed = 0; stillChain = Promise.resolve(); stillClose();
+  if(!duration || exporting) return;
+  for(let i = 0; running && i < 200; i++) await new Promise(r => setTimeout(r, 50));
+  if(running || document.hidden) return;
+  const t = voltaT; voltaT = null; if(t != null) pausedAt = t;
+  await showStill(t != null ? t : cursor);
+}
+document.addEventListener('visibilitychange', () => {
+  if(!document.hidden){ appVoltou(); return; }
+  saiuT = performance.now(); acVelho = true; projSalva();
+  if(running && !exporting){ voltaT = lastPlayT; interrupted = true; stopFlag = true; } else if(!exporting) stillClose();
+});
+window.addEventListener('pagehide', () => { projSalva(); });
+window.addEventListener('pageshow', e => { if(e.persisted){ acVelho = true; appVoltou(); } });
 function useV(i){ curV = i; video = vids[i]; }
 // deixa o outro player parado no próximo corte, já carregado
 function primeV(v, t){ try { v.pause(); if(Math.abs(v.currentTime - t) > 0.02) v.currentTime = t; } catch(e){} }
@@ -3176,7 +3265,7 @@ async function playPieces(pieces, record){
   unlockAudio();   // ainda dentro do toque (o iPhone exige)
   speaker.gain.value = record ? 0 : 1;
   setBusy(true, record);
-  let rec = null, chunks = [], mime = '', late = 0;   // late = parte da prévia em que a imagem ficou atrasada
+  let rec = null, chunks = [], mime = '', late = 0, travou = false;   // late = parte da prévia em que a imagem ficou atrasada
   const nodes = [];
   const sp = SPD(), abuf = audioAt(sp);   // velocidade escolhida (1x a 2x)
   const total = pieces.reduce((q, p) => q + p.e - p.s, 0)/sp;
@@ -3217,13 +3306,17 @@ async function playPieces(pieces, record){
       }
     }
     if(!fps){
+      if(video.readyState < 2 || video.error){   // o celular soltou o vídeo enquanto o app estava fora: carrega de novo
+        vids.forEach(v => v.load()); const tv = performance.now();
+        while(video.readyState < 2 && performance.now() - tv < 4000) await new Promise(r => setTimeout(r, 40));
+      }
       await seekTo(pieces[0].s);
       draw(video.currentTime, pieces[0].o0, pieces[0].k);
       if(pieces[1]) primeV(vids[1 - curV], pieces[1].s);
     }
     await new Promise(r => setTimeout(r, 60));
-    if(actx.state !== 'running'){ try { await withTimeout(actx.resume(), 1500, 'som'); } catch(e){} }
-    const useAc = actx.state === 'running';
+    let useAc = await somAnda();
+    if(!useAc && !record){ somNovo(); speaker.gain.value = 1; useAc = await somAnda(); }   // motor travado: tenta uma vez com um novo
     if(!useAc && audioBuf && !record) status('Sem som? Toque de novo em ▶ para liberar o som do iPhone.');
     const pc0 = performance.now()/1000, ac0 = actx.currentTime;
     const now = () => useAc ? actx.currentTime : ac0 + (performance.now()/1000 - pc0);
@@ -3253,28 +3346,41 @@ async function playPieces(pieces, record){
     }
     await new Promise(r => setTimeout(r, Math.max(0, (t0 - now())*1000)));
     if(rec) rec.start(1000);
-    if(!fps){ try { await video.play(); } catch(e){} }
+    if(!fps){ try { await withTimeout(video.play(), 1500, 'player'); } catch(e){} }
     await new Promise(res => {
-      let i = 0, done = false, nF = 0, nL = 0, lastDraw = 0, lastTl = 0, lastSeek = 0, iv, shownTs = null;
+      let i = 0, done = false, nF = 0, nL = 0, lastDraw = 0, lastTl = 0, lastSeek = 0, iv, shownTs = null, acC = -1, acT = performance.now(), imT = performance.now(), imTs = null;
       const minGap = record ? 1000/32 : 0;
       const step = () => {
         if(done) return;
         const c = now();
         if(stopFlag || c >= at){ done = true; clearInterval(iv); res(); return; }
+        // vigia: o relógio do som parou (ligação, Siri, troca de app)? Para e deixa pronto para continuar dali
+        const agora = performance.now();
+        if(c !== acC){ acC = c; acT = agora; }
+        else if(useAc && !record && agora - acT > 900){ travou = true; done = true; clearInterval(iv); res(); return; }
         if(fps){
           while(i < pieces.length - 1 && c >= pieces[i].a0 + pieces[i].d){
             i++;
-            if(fps[i % 2].idx !== i) fps[i % 2].start(i, pieces[i]);
-            if(pieces[i+1]) fps[(i + 1) % 2].start(i + 1, pieces[i+1]);   // já prepara o próximo
+            try {
+              if(fps[i % 2].idx !== i) fps[i % 2].start(i, pieces[i]);
+              if(pieces[i+1]) fps[(i + 1) % 2].start(i + 1, pieces[i+1]);   // já prepara o próximo
+            } catch(e){ console.warn(e); }
           }
           // deixa o começo do próximo pedaço pronto, para a imagem não parar no corte
-          if(ANDROID && pieces[i+1] && fps[(i + 1) % 2].idx === i + 1) fps[(i + 1) % 2].pump(pieces[i+1].s*1e6 + 1000);
+          if(ANDROID && pieces[i+1] && fps[(i + 1) % 2].idx === i + 1) try { fps[(i + 1) % 2].pump(pieces[i+1].s*1e6 + 1000); } catch(e){}
           // telas de 120 Hz pediam 120 desenhos por segundo de um vídeo de 30: esquentava o celular e a prévia engasgava
           if(ANDROID){ const q = performance.now(); if(q - lastDraw < 28) return; lastDraw = q; }
           // a imagem segue o que está SAINDO no alto-falante (fone bluetooth/AirPods atrasam o som)
           const ch = c - lat; let ip = i; while(ip > 0 && ch < pieces[ip].a0) ip--;
-          const p = pieces[ip], want = p.s + clamp(ch - p.a0, 0, p.d)*sp, f = fps[ip % 2].idx === ip ? fps[ip % 2].frameAt(want) : null;
+          const p = pieces[ip], want = p.s + clamp(ch - p.a0, 0, p.d)*sp; let f = null, caiu = false;
+          try { f = fps[ip % 2].idx === ip ? fps[ip % 2].frameAt(want) : null; } catch(e){ caiu = true; }   // o celular desligou o decodificador
           if(f) shownTs = f.timestamp/1e6;
+          // vigia: imagem parada com o som andando → liga de novo o decodificador neste ponto
+          if(shownTs !== imTs){ imTs = shownTs; imT = agora; }
+          else if((caiu && agora - imT > 200) || (agora - imT > 1500 && p.e - want > 0.3)){
+            imT = agora; window.__eiReliga = (window.__eiReliga || 0) + 1;
+            try { fps[ip % 2].close(); fps[ip % 2].start(ip, {...p, s: want}); } catch(e){ console.warn(e); }
+          }
           nF++; if(!f || f.timestamp < (want - 0.15)*1e6) nL++; late = nF > 90 ? nL/nF : 0;
           if(window.__eiDvs && shownTs !== null) window.__eiDvs.push(+(shownTs - want).toFixed(3));   // diagnóstico: imagem na tela − som
           if(f){ frameSrc = f; draw(want, p.o0 < 0 ? -1 : p.o0 + (want - p.s), p.k); frameSrc = null; }
@@ -3330,6 +3436,7 @@ async function playPieces(pieces, record){
     speaker.gain.value = 1; running = false; busyMark(null);
     if(record) setRes(PREVIEW_MAX);
     setBusy(false);
+    if(travou){ acVelho = true; interrupted = true; pausedAt = lastPlayT; const t = lastPlayT; setTimeout(() => showStill(t).then(() => { if(!running) status('O celular interrompeu o som. Toque no ▶ para continuar de onde parou.'); }), 30); }
   }
   if(rec && !stopFlag && chunks.length) return new Blob(chunks, {type: (mime || chunks[0].type || 'video/webm').split(';')[0]});
   return null;
@@ -3390,7 +3497,9 @@ async function playRaw(btn, from, to, kept){
   if(!interrupted) showStill(volta);
 }
 $('selBtn').onclick = () => { const r = regionAt(cursor); playRaw($('selBtn'), r.s, r.e, r.kept); };
+let fechouAbrindo = false;
 { let was = null; try { was = sessionStorage.getItem('ei-busy'); sessionStorage.removeItem('ei-busy'); } catch(e){}
+  fechouAbrindo = was === 'load';
   if(was) $('loadStatus').textContent = 'O celular fechou o app ' + (was === 'load' ? 'enquanto abria o vídeo' : was === 'export' ? 'durante a exportação' : 'durante a prévia') +
     ', provavelmente por falta de memória. Feche outros apps e tente de novo. Se continuar, grave em 1080p em vez de 4K (no iPhone: Ajustes › Câmera › Gravar Vídeo).'; }
 $('playBtn').onclick = async () => {
@@ -3471,6 +3580,193 @@ document.addEventListener('pointerup', telaLigada);
   if(navigator.getInstalledRelatedApps) navigator.getInstalledRelatedApps().then(a => { if(a.length){ guarda('ep-instalado', '1'); mostra('abrir'); } }).catch(() => {});
 })();
 
+// ===== PROJETOS =====
+// Cada vídeo aberto vira um projeto guardado no próprio aparelho (IndexedDB) e é salvo sozinho.
+// 'proj' = ficha (nome, capa, edição em texto); 'arq' = arquivos: <id>:video, <id>:an (análise do som), <id>:px (cópia leve), <id>:m… (inseridos), <id>:musica
+var proj = null, projLendo = false, projPend = null, anPronta = null, musArq = null, bdP = null;
+function bdAbre(){
+  if(bdP) return bdP;
+  const p = bdP = withTimeout(new Promise((ok, no) => {
+    const q = indexedDB.open('ep-projetos', 1);
+    q.onupgradeneeded = () => { q.result.createObjectStore('proj', {keyPath: 'id'}); q.result.createObjectStore('arq'); };
+    q.onsuccess = () => { const d = q.result; d.onclose = () => { bdP = null; }; d.onversionchange = () => { d.close(); bdP = null; }; ok(d); };
+    q.onerror = () => no(q.error);
+  }), 8000, 'abrir os projetos');
+  p.catch(() => { if(bdP === p) bdP = null; }); return p;
+}
+async function bd(loja, modo, f){
+  for(let n = 0; ; n++){
+    try {
+      const d = await bdAbre();
+      return await new Promise((ok, no) => { const t = d.transaction(loja, modo), q = f(t.objectStore(loja)); t.oncomplete = () => ok(q && q.result); t.onerror = t.onabort = () => no(t.error || (q && q.error) || new Error('não gravou')); });
+    } catch(e){   // o iPhone derruba a ligação com o banco quando o app fica fora: abre de novo e repete
+      if(n || /Quota/.test(e && e.name)) throw e;
+      const v = bdP; bdP = null; try { (await v).close(); } catch(x){}
+    }
+  }
+}
+const bdPega = k => bd('arq', 'readonly', s => s.get(k)).catch(e => { console.warn(e); return null; });
+const bdPoe = (k, v) => bd('arq', 'readwrite', s => s.put(v, k));
+const projChaves = id => IDBKeyRange.bound(id + ':', id + ':\uffff');
+const projGrava = async p => { if(!p.apagado) await bd('proj', 'readwrite', s => s.put({...p})); };
+const PROJS = ['mus','musId','musFix','mvol','speed','cut','pause','zoom','style','tsize','tpos','rep','cap','capsize','cappos','capy','capcol','lpos','lsize','logo'];
+function projEstado(){
+  const a = {}; for(const k of PROJS) if(S[k] !== undefined) a[k] = S[k];
+  return JSON.stringify({v: 1, S: a, manual, splits, quadros, angles, titles, nextId,
+    itens: itens.map(o => ({id: o.id, mid: o.mid, tipo: o.tipo, src: o.src, dur: o.dur, v0: o.v0, z: o.z, cx: o.cx, cy: o.cy, cam: o.cam})),
+    cap: {capWords, capManual, capMod, capCover, capTried: capTried && !capBusy, repTirou}});
+}
+// salva sozinho: olha a cada segundo e meio se algo mudou (e também ao sair do app ou voltar para os projetos)
+async function projSalva(){
+  const p = proj; if(!p || projLendo || !duration || itDrag || tlDrag) return;
+  const js = projEstado(); if(js === p.estado && cursor === p.cursor) return;
+  if(js !== p.estado) p.mudou = Date.now();
+  p.estado = js; p.cursor = cursor; p.dur = outDur/SPD();
+  try { await projGrava(p); p.erro = 0; } catch(e){ console.warn(e); p.estado = ''; if(!p.erro){ p.erro = 1; tlAviso('Não consegui salvar o projeto: o celular está sem espaço ou em modo anônimo.'); } }
+}
+setInterval(() => { if(!exporting && !running) projSalva(); }, 1500);
+const projAberto = id => { try { id ? sessionStorage.setItem('ep-aberto', id) : sessionStorage.removeItem('ep-aberto'); } catch(e){} };
+function projCapa(){ const w = 300, h = Math.round(w*cv.height/cv.width), c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(cv, 0, 0, w, h); return c.toDataURL('image/jpeg', 0.72); }
+async function projCria(f, a, how){
+  let n = 1; try { n = (+localStorage.getItem('ep-nproj') || 0) + 1; localStorage.setItem('ep-nproj', n); } catch(e){}
+  const p = proj = {id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), nome: 'Projeto ' + n, criado: Date.now(), mudou: Date.now(), dur: outDur, durVid: duration, capa: '', estado: '', cursor, temVideo: false, temPx: false};
+  try { p.capa = projCapa(); } catch(e){}
+  try { if(navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch(e){}   // pede para o celular não apagar
+  await projSalva();
+  if(p.erro) return;
+  projAberto(p.id);
+  if(S.musId === 'celular' && musArq) bdPoe(p.id + ':musica', musArq).catch(console.warn);
+  await projGuarda(p, f, a, how);
+}
+async function projGuarda(p, f, a, how){
+  const id = p.id, buf = audioBuf;
+  try { await bdPoe(id + ':video', f); p.temVideo = true; await projGrava(p); }
+  catch(e){ console.warn(e); if(proj === p) tlAviso('O celular está sem espaço para guardar o vídeo. A edição ficou salva: ao abrir este projeto, escolha o mesmo vídeo de novo.'); }
+  if(a) try {
+    const d = {db: a.db, vo: a.vo, pl: a.pl, info: a.info, how};
+    if(/^captura/.test(how) && buf){ d.sr = buf.sampleRate; d.som = [0, 1].slice(0, buf.numberOfChannels).map(i => Int16Array.from(buf.getChannelData(i), v => clamp(v, -1, 1)*32767)); }
+    await bdPoe(id + ':an', d);
+  } catch(e){ console.warn(e); }
+  if(proj === p) await projPx(p);
+  if(p.apagado) projLimpa(id);
+}
+// a cópia leve também fica guardada: reabrir não precisa converter o vídeo de novo
+async function projPx(p){
+  const c = pxChunks, cfg = pxCfg; if(!c) return;
+  try { await bdPoe(p.id + ':px', {cfg, ts: Float64Array.from(c, x => x.ts), key: Uint8Array.from(c, x => x.key ? 1 : 0), tam: Uint32Array.from(c, x => x.data.length), dados: new Blob(c.map(x => x.data))}); p.temPx = true; await projGrava(p); }
+  catch(e){ console.warn(e); }
+}
+async function pxDaCopia(g){
+  if(!g) return null;
+  const tudo = new Uint8Array(await g.dados.arrayBuffer()), lista = []; let o = 0;
+  for(let i = 0; i < g.ts.length; i++){ lista.push({key: !!g.key[i], ts: g.ts[i], data: tudo.subarray(o, o + g.tam[i])}); o += g.tam[i]; }
+  if(!lista.length || o !== tudo.length) return null;
+  await loadLib('lib/mp4-muxer.js');
+  const {codec, codedWidth, codedHeight, description} = g.cfg, target = new Mp4Muxer.ArrayBufferTarget();
+  const mux = new Mp4Muxer.Muxer({target, fastStart: 'in-memory', firstTimestampBehavior: 'strict', video: {codec: 'avc', width: codedWidth, height: codedHeight, frameRate: 30}});
+  for(const x of lista) mux.addVideoChunkRaw(x.data, x.key ? 'key' : 'delta', x.ts, Math.round(1e6/30), {decoderConfig: {codec, codedWidth, codedHeight, description}});
+  mux.finalize(); pxChunks = lista; pxCfg = g.cfg;
+  return URL.createObjectURL(new Blob([target.buffer], {type: 'video/mp4'}));
+}
+// ajustes do projeto (ou, com null, volta os ajustes padrão da pessoa)
+function projAjustes(a){
+  projAntigo = !!a;
+  if(!a){ a = {}; try { a = JSON.parse(localStorage.getItem('ei-settings') || '{}'); } catch(e){} }
+  for(const k of PROJS) S[k] = a[k] !== undefined ? a[k] : DEF[k];
+  segPinta.forEach(f => f()); $('pause').value = S.pause; $('pauseLbl').textContent = (+S.pause).toFixed(2) + 's'; $('logoSize').value = S.lsize; paintCapCores();
+  logoImg = null; $('logoPrev').style.display = 'none'; $('logoDel').classList.add('hidden'); if(S.logo) setLogo(S.logo);
+  musBuf = null; musPaint();
+}
+async function projAplica(p){
+  const e = JSON.parse(p.estado), c = e.cap || {};
+  manual = e.manual || []; splits = e.splits || []; quadros = e.quadros || []; angles = e.angles || []; titles = e.titles || []; nextId = e.nextId || 1;
+  capWords = c.capWords || []; capManual = !!c.capManual; capMod = c.capMod || 'base'; capCover = c.capCover || []; capTried = !!c.capTried; repTirou = c.repTirou || [];
+  const abertos = new Map();
+  for(const o of e.itens || []){
+    try {
+      let m = abertos.get(o.mid);
+      if(!m){ const f = await bdPega(p.id + ':' + o.mid); if(!f) continue; m = await itAbre(f); abertos.set(o.mid, m); }
+      else if(m.el) m = {...m, el: await itAbreVid(m.url)};
+      itens.push({...m, ...o});
+    } catch(x){ console.warn(x); }
+  }
+  // inseridos que foram apagados da edição: libera o espaço
+  bd('arq', 'readonly', s => s.getAllKeys(projChaves(p.id))).then(ks => { for(const k of ks) if(/:m[0-9a-z]+$/.test(k) && !/:musica$/.test(k) && !(e.itens || []).some(o => k === p.id + ':' + o.mid)) bd('arq', 'readwrite', s => s.delete(k)); }).catch(() => {});
+}
+async function projMusica(p){
+  if(S.mus !== 'sim') return;
+  if(S.musId !== 'celular'){ musAuto(false); return; }
+  const f = await bdPega(p.id + ':musica'); if(!f){ S.musFix = false; musAuto(true); return; }
+  try { musBuf = await musDecode(await f.arrayBuffer()); musArq = f; musName = (f.name || 'música').replace(/\.[^.]+$/, ''); $('musInfo').textContent = `Tocando no vídeo: ${musName} (do seu celular)`; } catch(e){ console.warn(e); }
+  musPaint();
+}
+const projLimpa = id => bd('arq', 'readwrite', s => s.delete(projChaves(id))).catch(console.warn);
+const projData = t => { const d = new Date(t), h = new Date(), dia = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(), n = Math.round((dia(h) - dia(d))/864e5), hora = d.toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'}); return n === 0 ? 'Hoje, ' + hora : n === 1 ? 'Ontem, ' + hora : d.toLocaleDateString('pt-BR', {day: '2-digit', month: '2-digit', year: '2-digit'}); };
+async function projLista(){
+  let l = []; try { l = await bd('proj', 'readonly', s => s.getAll()) || []; } catch(e){ console.warn(e); }
+  l.sort((a, b) => b.mudou - a.mudou);
+  $('startCard').classList.toggle('temProj', !!l.length); $('projBox').classList.toggle('hidden', !l.length);
+  $('pickTxt').textContent = l.length ? '＋ Novo vídeo' : 'Escolher vídeo';
+  const box = $('projLista'); box.textContent = '';
+  for(const p of l){
+    const d = document.createElement('div'); d.className = 'projIt';
+    d.innerHTML = '<button class="abre"><span class="capa"><i></i></span><span class="txt"><b></b><small></small></span></button><button class="mais" aria-label="Opções do projeto">⋮</button>';
+    if(p.capa) d.querySelector('.capa').style.backgroundImage = `url(${p.capa})`;
+    d.querySelector('i').textContent = fmt(p.dur || 0).replace(/\.\d$/, ''); d.querySelector('b').textContent = p.nome; d.querySelector('small').textContent = projData(p.mudou);
+    d.querySelector('.abre').onclick = () => projAbre(p); d.querySelector('.mais').onclick = () => projMenu(p);
+    box.append(d);
+  }
+  return l;
+}
+async function projAbre(p){
+  if(projLendo) return; $('loadStatus').textContent = '';
+  if(!p.temVideo){ projPend = p; $('loadStatus').textContent = `O vídeo do “${p.nome}” não ficou guardado neste celular. Escolha o mesmo vídeo para continuar a edição.`; $('file').click(); return; }
+  projLendo = true;
+  const f = await bdPega(p.id + ':video'); projLendo = false;
+  if(!f){ p.temVideo = false; p.temPx = false; projGrava(p); $('loadStatus').textContent = `O celular apagou o vídeo do “${p.nome}”. Toque nele de novo e escolha o mesmo vídeo para continuar.`; return; }
+  await loadFile(f, p);
+}
+function projMenu(p){
+  const m = document.createElement('div'); m.id = 'projMenu'; m.setAttribute('role', 'dialog');
+  m.innerHTML = '<div><h2>Opções do projeto</h2><input type="text" maxlength="60" aria-label="Nome do projeto"><button class="pri nome">Salvar nome</button><button class="apaga">🗑 Apagar projeto</button><button class="fecha">Fechar</button></div>';
+  const i = m.querySelector('input'), ap = m.querySelector('.apaga'); i.value = p.nome;
+  m.onclick = e => { if(e.target === m) m.remove(); }; m.querySelector('.fecha').onclick = () => m.remove();
+  m.querySelector('.nome').onclick = async () => { p.nome = i.value.trim() || p.nome; m.remove(); await projGrava(p).catch(console.warn); projLista(); };
+  ap.onclick = async () => {
+    if(!ap.classList.contains('certeza')){ ap.classList.add('certeza'); ap.textContent = 'Apagar mesmo? Não dá para desfazer'; return; }
+    m.remove(); p.apagado = true; await bd('proj', 'readwrite', s => s.delete(p.id)).catch(console.warn); await projLimpa(p.id); projLista();
+  };
+  document.body.append(m);
+}
+// volta para a tela dos projetos: salva, para tudo e devolve a memória ao celular
+async function irInicio(){
+  if(exporting || projLendo || !duration) return;
+  expWait = false; await stopPlayback(); await projSalva();
+  proj = null; projAberto(null); musStopPrev(); itSel(null); capReset();
+  duration = 0; srcFile = null; titles = []; itens.forEach(itSolta); itens = []; hist = []; itPinta();
+  stillWant = null; stillClose(); pxChunks = null; pxCfg = null; audioBuf = null; rawPcm = null; db = null; stretchCache.clear(); fineCache = null; pausedAt = null; voltaT = null;
+  vids.forEach(v => { v.pause(); v.removeAttribute('src'); v.load(); });
+  if(fileURL){ URL.revokeObjectURL(fileURL); fileURL = null; } if(proxyURL){ URL.revokeObjectURL(proxyURL); proxyURL = null; }
+  $('outVid').pause(); $('result').classList.add('hidden'); $('loadStatus').textContent = '';
+  $('editor').classList.add('hidden'); $('bar').style.display = 'none'; $('newTop').classList.add('hidden'); $('volta').classList.add('hidden'); document.body.classList.remove('editando');
+  if(projAntigo) projAjustes(null);
+  await projLista(); $('startCard').classList.remove('hidden'); window.scrollTo(0, 0);
+}
+$('volta').onclick = () => { if(exporting){ status('Cancele a exportação antes de voltar para os projetos.'); return; } let ed = false; try { ed = history.state && history.state.ed; } catch(e){} if(ed) history.back(); else irInicio(); };
+window.addEventListener('popstate', () => { const m = $('projMenu'); if(m) m.remove(); if(!duration || projLendo) return; if(exporting){ try { history.pushState({ed: 1}, ''); } catch(e){} return; } irInicio(); });
+$('pick').addEventListener('click', e => { if(e.target.id !== 'file') projPend = null; });
+// ao abrir o app: mostra os projetos; se o celular fechou o app no meio de uma edição, volta direto para ela
+(async () => {
+  const l = await projLista(); let id = null, n = 0;
+  try { id = sessionStorage.getItem('ep-aberto'); n = +sessionStorage.getItem('ep-voltas') || 0; } catch(e){}
+  if(projLendo || duration) return;
+  const p = id && l.find(x => x.id === id);
+  if(!p || !p.temVideo || fechouAbrindo || n > 2){ projAberto(null); return; }
+  try { sessionStorage.setItem('ep-voltas', n + 1); } catch(e){}
+  setTimeout(() => { try { sessionStorage.removeItem('ep-voltas'); } catch(e){} }, 30000);
+  await projAbre(p);
+})();
+
 let expWait = false, expTocado = null;
 // o botão de exportar balança quando o vídeo está pronto (legenda terminada, nada tocando) e para depois que a pessoa exporta
 setInterval(() => {
@@ -3499,7 +3795,15 @@ $('expBtn').onclick = async () => {
   running = true; stopFlag = false; busyMark('export'); setBusy(true, true);
   try {
     const pieces = segs.map((g, k) => ({s: g.s, e: g.e, k, o0: cum[k]})).filter(p => p.e - p.s > 0.03);
-    expInfo = ''; blob = await exportFast(pieces); how = 'quadro a quadro · ' + expInfo;
+    for(let n = 0; ; n++){
+      const ini = performance.now();
+      try { expInfo = ''; blob = await exportFast(pieces); how = 'quadro a quadro · ' + expInfo; break; }
+      catch(err){   // saiu do app no meio e o celular cortou a gravação: espera voltar e recomeça
+        if(n > 2 || stopFlag || saiuT < ini) throw err;
+        console.warn(err); while(document.hidden) await new Promise(r => setTimeout(r, 300));
+        status('A exportação parou quando você saiu do app. Recomeçando… deixe esta tela aberta.'); await new Promise(r => setTimeout(r, 1200));
+      }
+    }
   } catch(err){ console.warn(err); how = 'tempo real (' + (err && err.message || err) + ')'; }
   finally { running = false; busyMark(null); setBusy(false); }
   if(!blob && !stopFlag){
