@@ -266,7 +266,7 @@
 </style>
 </head>
 <body>
-<header><button id="volta" class="hidden" aria-label="Voltar para os projetos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Projetos</button><i class="nome">Edição <span>Preguiçosa</span></i><small id="ver">V61</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
+<header><button id="volta" class="hidden" aria-label="Voltar para os projetos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Projetos</button><i class="nome">Edição <span>Preguiçosa</span></i><small id="ver">V62</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
 <main>
   <section class="card" id="startCard">
     <div class="painel">
@@ -656,7 +656,7 @@ async function loadFile(f, pj){   // pj = projeto salvo que está sendo reaberto
   }
   work(0.92, 'Montando a edição (cortes e zoom)…');
   await new Promise(r => setTimeout(r, 30));
-  itens.forEach(itSolta); itens = []; itSel(null); quadros = []; quadro = QNORMAL; qPinta(); titles = []; cursor = 0; manual = []; splits = []; hist = []; tlZ = 1; tlLenW = 0; tlDrag = null; tlScrub = null; angles = []; capReset(); tlAviso('');
+  itens.forEach(itSolta); itens = []; itSel(null); quadros = []; quadro = QNORMAL; qPinta(); titles = []; cursor = 0; manual = []; splits = []; hist = []; tlZ = 1; tlLenW = 0; tlDrag = null; tlScrub = null; angles = []; corteBase = null; capReset(); tlAviso('');
   if(pj){ work(0.95, 'Abrindo seu projeto…'); projAjustes(JSON.parse(pj.estado).S); await projAplica(pj); }
   else if(projAntigo) projAjustes(null);
   compute();
@@ -669,7 +669,7 @@ async function loadFile(f, pj){   // pj = projeto salvo que está sendo reaberto
   $('readyMsg').textContent = !audioOk ? 'Não consegui ler o áudio deste vídeo, então nada foi cortado. Você ainda pode pôr títulos, zoom e logo.'
     : segs.length > 1 ? `Tirei ${red.toFixed(1).replace('.', ',')} s de pausas e barulhos (${segs.length - 1} cortes). O vídeo ficou com ${fmt(outDur)}.` : 'Não encontrei pausas longas para cortar.';
   // deu tudo certo: só o título. Os detalhes aparecem quando algo deu errado (ou tocando no número da versão)
-  const ruim = !audioOk || segs.length < 2;
+  const ruim = !audioOk || (!pj && segs.length < 2);
   $('readyMsg').classList.toggle('hidden', !ruim && !big); $('readyDiag').classList.toggle('hidden', !ruim);
   if(!ruim) $('readyMsg').textContent = '';
   $('readyCard').classList.toggle('hidden', !!pj && !ruim);
@@ -859,6 +859,8 @@ function aplicaCorte(lista, x){
 }
 
 // ---------- silence detection → segments ----------
+// corte automático já feito neste vídeo: fica guardado no projeto, para uma versão nova do app não mudar os cortes de um projeto antigo
+let corteBase = null;
 function compute(){
   const keepTitles = titles.map(t => t);
   segs = [];
@@ -925,6 +927,11 @@ function compute(){
       if(last && s - last.e <= maxPause) last.e = Math.max(last.e, e);
       else segs.push({s, e});
     }
+  }
+  if(db && db.length){
+    const k = S.cut + '|' + S.pause;
+    if(corteBase && corteBase.k === k) segs = corteBase.segs.map(([a, b]) => ({s: a, e: b}));
+    else corteBase = {k, segs: segs.map(g => [g.s, g.e])};
   }
   if(manual.length){
     for(const x of manual) segs = aplicaCorte(segs, x);   // tempos exatos, sem arredondar
@@ -3596,7 +3603,7 @@ var proj = null, projLendo = false, projPend = null, anPronta = null, musArq = n
 function bdAbre(){
   if(bdP) return bdP;
   const p = bdP = withTimeout(new Promise((ok, no) => {
-    const q = indexedDB.open('ep-projetos', 1);
+    const q = indexedDB.open('ep-projetos', 1);   // NUNCA mudar o nome nem apagar em atualização: aqui estão os projetos das pessoas
     q.onupgradeneeded = () => { q.result.createObjectStore('proj', {keyPath: 'id'}); q.result.createObjectStore('arq'); };
     q.onsuccess = () => { const d = q.result; d.onclose = () => { bdP = null; }; d.onversionchange = () => { d.close(); bdP = null; }; ok(d); };
     q.onerror = () => no(q.error);
@@ -3621,7 +3628,7 @@ const projGrava = async p => { if(!p.apagado) await bd('proj', 'readwrite', s =>
 const PROJS = ['mus','musId','musFix','mvol','speed','cut','pause','zoom','style','tsize','tpos','rep','cap','capsize','cappos','capy','capcol','lpos','lsize','logo'];
 function projEstado(){
   const a = {}; for(const k of PROJS) if(S[k] !== undefined) a[k] = S[k];
-  return JSON.stringify({v: 1, S: a, manual, splits, quadros, angles, titles, nextId,
+  return JSON.stringify({v: 1, S: a, manual, splits, quadros, angles, titles, nextId, corteBase,
     itens: itens.map(o => ({id: o.id, mid: o.mid, tipo: o.tipo, src: o.src, dur: o.dur, v0: o.v0, z: o.z, cx: o.cx, cy: o.cy, cam: o.cam})),
     cap: {capWords, capManual, capMod, capCover, capTried: capTried && !capBusy, repTirou}});
 }
@@ -3688,7 +3695,7 @@ function projAjustes(a){
 }
 async function projAplica(p){
   const e = JSON.parse(p.estado), c = e.cap || {};
-  manual = e.manual || []; splits = e.splits || []; quadros = e.quadros || []; angles = e.angles || []; titles = e.titles || []; nextId = e.nextId || 1;
+  corteBase = e.corteBase || null; manual = e.manual || []; splits = e.splits || []; quadros = e.quadros || []; angles = e.angles || []; titles = e.titles || []; nextId = e.nextId || 1;
   capWords = c.capWords || []; capManual = !!c.capManual; capMod = c.capMod || 'base'; capCover = c.capCover || []; capTried = !!c.capTried; repTirou = c.repTirou || [];
   const abertos = new Map();
   for(const o of e.itens || []){
