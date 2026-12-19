@@ -149,6 +149,12 @@
   #capAsk{padding:12px;margin:10px 0 4px;border:1px solid var(--acc);border-radius:12px;background:#1f1d12}
   #capStatus.capBusy{font-size:15px;font-weight:700;color:var(--acc);margin:8px 0 2px}
   #capProg{height:6px;background:#2a2f3a;border-radius:4px;overflow:hidden;margin:8px 0;display:none}
+  #repBox{margin:10px 0 4px;padding:10px 12px;border-radius:10px;background:rgba(255,212,0,.08);border:1px solid rgba(255,212,0,.35);font-size:14px}
+  #repBox summary{font-weight:700;color:var(--acc);cursor:pointer}
+  #repList > div{display:flex;gap:10px;align-items:center;margin-top:10px}
+  #repList span{flex:1;min-width:0;line-height:1.35}
+  #repList .fora{opacity:.75;text-decoration:line-through}
+  #repList button{flex:none;font-size:13px;padding:9px 11px}
   #capBar{display:none;margin:10px 0 4px}
   #capBar.on{display:block}
   #capBar b{display:block;font-size:14px;color:var(--acc);margin-bottom:6px}
@@ -208,7 +214,7 @@
 </style>
 </head>
 <body>
-<header><i class="nome">Edição <span>Preguiçosa</span></i><small id="ver">V54</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
+<header><i class="nome">Edição <span>Preguiçosa</span></i><small id="ver">V55</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
 <main>
   <section class="card" id="startCard">
     <div class="painel">
@@ -249,20 +255,17 @@
   <div id="editor" class="hidden">
     <section class="card" id="readyCard">
       <b style="font-size:16px" id="readyTitle">✅ Pronto! Seu vídeo já foi editado.</b>
-      <div class="hint" id="readyMsg" style="margin-top:4px"></div>
-      <div class="hint" id="readyCap" style="font-weight:700;color:var(--acc)"></div>
-      <div class="hint" id="readyDiag" style="margin-top:4px;font-size:11px;opacity:.7"></div>
-      <div class="hint" style="margin-top:6px">Já entraram os <b>cortes</b>, o <b>zoom</b>, a <b>legenda</b> e a <b>música</b>. Assista, confira a legenda, mude o que quiser e toque em <b>Exportar vídeo</b>, lá embaixo.</div>
-      <button class="pri" id="readyPlay" style="width:100%;margin-top:10px">▶ Assistir o vídeo editado</button>
+      <div class="hint hidden" id="readyMsg" style="margin-top:6px"></div>
+      <div class="hint hidden" id="readyDiag" style="margin-top:4px;font-size:11px;opacity:.7"></div>
     </section>
     <!-- tudo numa tela só do celular: prévia em cima, vídeo menor, linha do tempo e ouvir trecho logo abaixo -->
     <section class="card" id="viewCard">
       <div class="row" style="margin-bottom:8px">
-        <button id="playBtn" class="pri" style="flex:1">↺ Ver do começo</button>
-        <button id="newBtn">Trocar vídeo</button>
+        <button id="playBtn" class="pri" style="flex:1">▶ Assistir vídeo editado</button>
       </div>
       <div id="stage"><canvas id="cv"></canvas><button id="vidPlay" class="hidden" aria-label="Tocar o vídeo editado">▶</button></div>
       <div id="capBar" role="status"><b id="capBarTxt"></b><div><i></i></div></div>
+      <details id="repBox" class="hidden"><summary id="repTit"></summary><div id="repList"></div></details>
       <div id="stats"></div>
       <div id="tlBox">
         <div class="tlzoom"><button id="tlMenos" aria-label="Diminuir o zoom">−</button><input type="range" id="tlZoom" min="0" max="100" step="1" value="0" aria-label="Zoom da linha do tempo"><button id="tlMais" aria-label="Aumentar o zoom">+</button></div>
@@ -288,6 +291,11 @@
       <div class="seg" id="cutSeg">
         <button data-v="suave">Suave</button><button data-v="medio">Médio</button><button data-v="forte">Forte</button>
       </div>
+      <label class="f">Frases repetidas</label>
+      <div class="seg" id="repSeg">
+        <button data-v="sim">Deixar só a última</button><button data-v="nao">Manter todas</button>
+      </div>
+      <div class="hint">Errou e falou de novo? O app tira as primeiras tentativas. Funciona junto com a legenda.</div>
       <label class="f">Pausa máxima entre frases: <b id="pauseLbl"></b></label>
       <input type="range" id="pause" min="0.1" max="1" step="0.05">
     </section>
@@ -410,7 +418,7 @@ const TITLE_DUR = 4;   // segundos padrão do título (você ajusta em cada um c
 const HOP = 0.01;
 
 // ---------- settings (persisted) ----------
-const DEF = {v:6, mus:'sim', musId:'', mvol:7, speed:'1', cut:'medio', pause:0.5, zoom:'medio', style:'faixa', tsize:'medio', cap:'sim', capsize:'pequeno', cappos:'meio', capcol:'classica', tpos:'topo', lpos:'tr', lsize:18, logo:null};
+const DEF = {v:6, mus:'sim', musId:'', mvol:7, speed:'1', cut:'medio', pause:0.5, zoom:'medio', style:'faixa', tsize:'medio', rep:'sim', cap:'sim', capsize:'pequeno', cappos:'meio', capcol:'classica', tpos:'topo', lpos:'tr', lsize:18, logo:null};
 let S = Object.assign({}, DEF);
 try { Object.assign(S, JSON.parse(localStorage.getItem('ei-settings') || '{}')); } catch(e){}
 if(![2,3,4,5,6].includes(S.v)){ S.cut = 'medio'; S.pause = 0.25; }
@@ -461,7 +469,6 @@ $('file').addEventListener('change', async e => {
 // enquanto digita (título, legenda), esconde a barra "Exportar vídeo" para não cobrir o campo
 document.addEventListener('focusin', e => { if(e.target.matches('input[type=text], textarea, input:not([type])')){ document.body.classList.add('typing'); setTimeout(() => e.target.scrollIntoView({block: 'center', behavior: 'smooth'}), 300); } });
 document.addEventListener('focusout', () => setTimeout(() => { const a = document.activeElement; if(!a || !a.matches('input[type=text], textarea, input:not([type])')) document.body.classList.remove('typing'); }, 50));
-$('newBtn').onclick = () => { stopFlag = true; $('file').click(); };
 $('newTop').onclick = $('newEnd').onclick = () => { if(exporting) return; stopFlag = true; $('file').click(); };
 
 // prévia em resolução menor (mais leve no celular); exportação em resolução cheia
@@ -584,6 +591,10 @@ async function loadFile(f){
   $('readyDiag').textContent = `${$('ver').textContent} · Detalhes: ${f.type || 'sem tipo'} · ${(f.size/1048576).toFixed(0)} MB · ${origW}x${origH} · ${fmt(duration)} · áudio: ${audioOk ? how + ' (' + a.info + ')' : 'falhou'}${errs.length ? ' · ' + errs.join(' | ') : ''}${audioOk && vo ? ` · voz ${Math.round(100*vo.reduce((q, x) => q + x, 0)/vo.length)}%` : ''}${pxInfo}`;
   $('readyMsg').textContent = !audioOk ? 'Não consegui ler o áudio deste vídeo, então nada foi cortado. Você ainda pode pôr títulos, zoom e logo.'
     : segs.length > 1 ? `Tirei ${red.toFixed(1).replace('.', ',')} s de pausas e barulhos (${segs.length - 1} cortes). O vídeo ficou com ${fmt(outDur)}.` : 'Não encontrei pausas longas para cortar.';
+  // deu tudo certo: só o título. Os detalhes aparecem quando algo deu errado (ou tocando no número da versão)
+  const ruim = !audioOk || segs.length < 2;
+  $('readyMsg').classList.toggle('hidden', !ruim && !big); $('readyDiag').classList.toggle('hidden', !ruim);
+  if(!ruim) $('readyMsg').textContent = '';
   if(big) $('readyMsg').textContent += ' Este vídeo está em 4K, que é bem pesado para o celular. Se travar, grave em 1080p (no iPhone: Ajustes › Câmera › Gravar Vídeo › 1080p a 30 qps).';
   await new Promise(r => setTimeout(r, 350));
   $('workCard').classList.add('hidden'); lazyStop();
@@ -856,6 +867,7 @@ function compute(){
 }
 
 window.__eiVo = () => vo;
+window.__eiRep = () => repTirou.map(x => ({...x, fora: repFora(x)}));
 window.__eiPts = () => pausePoints().map(x => +x.toFixed(2));
 window.__eiPlan = () => zplan.map(b => [+b.t.toFixed(2), b.z]);
 window.__eiZoom = () => { const r = []; for(let t=0;t<outDur;t+=0.5) r.push(+zoomAt(t).toFixed(2)); return {trechos: suggestions.map(x => +srcToOut(x).toFixed(1)), z: r.join(' ')}; };   // diagnóstico
@@ -1294,7 +1306,7 @@ async function stopPlayback(){
 $('addHere').onclick = () => addTitle(snapSrc(cursor));
 // tocou em outro ajuste com o vídeo tocando: para o play sozinho e já aplica o que você tocou
 // (os botões Ouvir, a linha do tempo, cortar/desfazer e os títulos têm o próprio jeito de lidar com isso)
-const KEEP_PLAYING = '[data-a=play], #playBtn, #vidPlay, #newBtn, #newTop, #newEnd, #expBtn, #tlBox, [data-a=add], .tbox, #capText, #capList';
+const KEEP_PLAYING = '[data-a=play], #playBtn, #vidPlay, #newTop, #newEnd, #expBtn, #tlBox, [data-a=add], .tbox, #capText, #capList';
 document.addEventListener('click', async e => {
   if(!running || exporting) return;
   const el = e.target.closest('button, input, label'); if(!el || el.closest(KEEP_PLAYING)) return;
@@ -1345,7 +1357,7 @@ $('cutHere').onclick = async () => {
 $('undoCut').onclick = async () => {
   if(exporting || !hist.length) return; await stopPlayback();
   const h = hist.pop(); manual = h.manual; splits = h.splits; h.tit.forEach(([t, x]) => { t.src = x; });
-  cursor = h.cursor; compute(); await tlIr(cursor); tlAviso('Desfeito.');
+  cursor = h.cursor; compute(); await tlIr(cursor); repPinta(); tlAviso('Desfeito.');
 };
 
 // ---------- titles UI ----------
@@ -1576,12 +1588,117 @@ function fineEnv(){
   return fineCache;
 }
 
+// ---------- frases repetidas: fica só a última vez ----------
+// Procura um recomeço: um trecho A, seguido logo depois por B, que fala a mesma coisa desde o começo. Sai o A.
+// Frases só parecidas ("não precisa contratar… não precisa comprar…") ficam: uma palavra importante diferente já impede.
+const REPLEVE = new Set('a o e as os um uma uns umas de do da dos das no na nos nas em ao aos pra para pro por com que se eu voce tu ele ela eles elas a gente me te seu sua seus suas meu minha esse essa esses essas este esta isso isto aqui ali la ai ja so tudo todo toda tambem entao mas mais ou e foi ser sao era ta esta ne ah eh hum tipo bom olha agora desse dessa deste desta nesse nessa muito bem como'.split(' '));
+const REPNEG = /^(nao|nunca|sem|nem|nenhum|nenhuma)$/, REPERRO = /^(errei|perai|pera|desculpa|desculpe|opa|repetir|repetindo|novo)$/;
+function repIgual(a, b){
+  if(a === b) return true;
+  const n = a.length, m = b.length; if(n < 4 || m < 4 || Math.abs(n - m) > 3 || REPNEG.test(a) || REPNEG.test(b)) return false;
+  let p = Array.from({length: m+1}, (_, i) => i);
+  for(let i = 1; i <= n; i++){ const q = [i]; for(let j = 1; j <= m; j++) q[j] = Math.min(p[j] + 1, q[j-1] + 1, p[j-1] + (a[i-1] === b[j-1] ? 0 : 1)); p = q; }
+  return 1 - p[m]/Math.max(n, m) >= 0.65;
+}
+function repTenta(T, ws, i, j){
+  const n = j - i; if(n < 3) return 0;
+  const A = T.slice(i, j), B = T.slice(j, j + Math.ceil(n*1.35) + 3), m = B.length;
+  if(m < Math.min(n, 3)) return 0;
+  const L = Array.from({length: n+1}, () => new Uint16Array(m+1));
+  for(let x = n-1; x >= 0; x--) for(let y = m-1; y >= 0; y--) L[x][y] = repIgual(A[x], B[y]) ? L[x+1][y+1] + 1 : Math.max(L[x+1][y], L[x][y+1]);
+  const ok = new Array(n).fill(-1);
+  for(let x = 0, y = 0; x < n && y < m;){ if(repIgual(A[x], B[y])){ ok[x] = y; x++; y++; } else if(L[x+1][y] >= L[x][y+1]) x++; else y++; }
+  if(ok[0] !== 0) return 0;
+  let fim = n - 1; while(fim >= 0 && ok[fim] < 0) fim--;
+  const casou = ok.filter(y => y >= 0).length, ate = fim + 1, rabo = A.slice(ate), fimB = ok[fim];
+  let pesoFora = 0, leveFora = 0, peso = 0, neg = 0;
+  for(let x = 0; x < ate; x++){ const lv = REPLEVE.has(A[x]); if(ok[x] < 0){ lv ? leveFora++ : pesoFora++; } else if(!lv) peso++; if(REPNEG.test(A[x])) neg++; }
+  for(let y = 0; y <= fimB; y++) if(REPNEG.test(B[y])) neg--;
+  if(neg) return 0;                                                       // "eu gosto… eu não gosto…" não é repetição
+  if(pesoFora > (ate < 8 ? 0 : Math.floor(ate*0.12)) || leveFora > Math.ceil(ate*0.2) || fimB + 1 > ate*1.35 + 2) return 0;
+  if(rabo.length){                                                        // sobrou um pedacinho antes de recomeçar
+    const errou = rabo.length <= 7 && casou >= 3 && rabo.some(w => REPERRO.test(w));
+    const meia = rabo.length === 1 && casou >= 3 && rabo[0].length > 1 && (B[fimB+1] || '').startsWith(rabo[0]);
+    const leve = rabo.length <= 2 && rabo.every(w => REPLEVE.has(w));
+    if(!errou && !meia && !leve && !(casou >= 8 && rabo.length <= 3)) return 0;
+  }
+  const pausa = ws[j].s - ws[j-1].e;
+  if(casou >= 5 ? peso < 1 : !(casou >= 3 && peso >= 1 && pausa >= 0.5 && m > ate && !leveFora)) return 0;   // curtinha: só com pausa de recomeço
+  // entre recomeços possíveis, vale mais o que cai numa pausa ou no fim de uma frase e começa igualzinho
+  const ponto = k => k && /[.,!?…]$/.test(ws[k].w) ? 1 : 0;
+  return casou + Math.min(1.5, Math.max(0, pausa)*3) + ponto(j-1) + (i ? ponto(i-1) : 1) - (ok[1] === 1 ? 0 : 2) - rabo.length*0.5;
+}
+function repAcha(ws){   // ws = palavras que estão no vídeo → [{i, j}] (tirar de i até antes de j)
+  const T = ws.map(x => norm(x.w) || '-'), out = [];
+  for(let i = 0; i < T.length - 3;){
+    let best = 0, bi = 0, bj = 0;
+    for(let k = i; k < Math.min(T.length - 3, best ? Math.min(i + 5, bj) : i + 1); k++)
+      for(let j = k + 3; j < Math.min(T.length - 2, k + 90); j++){ if(!repIgual(T[k], T[j])) continue; const p = repTenta(T, ws, k, j); if(p > best){ best = p; bi = k; bj = j; } }
+    if(best){ out.push({i: bi, j: bj}); i = bj; } else i++;
+  }
+  return out;
+}
+// ponto mais quieto perto do começo da palavra k, para o corte não comer letra
+function repPonto(ws, k){
+  const w = ws[k], g = segs.find(g => w.s >= g.s - 1e-3 && w.s < g.e); if(!g) return w.s;
+  const a = ws[k-1]; if(!a || a.s < g.s) return g.s;
+  const lo = Math.max(g.s, a.s + (a.e - a.s)*0.6, w.s - 0.3), hi = Math.max(lo + 0.02, Math.min(w.s + 0.12, w.s + (w.e - w.s)*0.4));
+  let best = w.s, bv = 1e9;
+  for(let q = Math.round(lo/HOP); q <= Math.round(hi/HOP); q++){ let v = 0; for(let d = -2; d <= 2; d++) v += db[clamp(q + d, 0, db.length - 1)]; if(v < bv - 1){ bv = v; best = q*HOP; } }
+  return clamp(best, g.s, g.e);
+}
+// repTirou: o que saiu neste vídeo [{s, e, txt}]; o que a pessoa trouxe de volta não sai de novo sozinho
+let repTirou = [], repVez = 0;
+const repFora = x => segs.reduce((q, g) => q + Math.max(0, Math.min(g.e, x.e) - Math.max(g.s, x.s)), 0) < 0.15;   // quase nada dela ficou no vídeo
+async function repRoda(){
+  const vez = ++repVez, arq = srcFile;
+  if(S.rep !== 'sim' || !db || capManual) return;
+  while(running || exporting){ await new Promise(r => setTimeout(r, 250)); if(vez !== repVez || arq !== srcFile) return; }   // não mexe no vídeo enquanto toca
+  if(S.rep !== 'sim' || !capWords.length) return;
+  const ws = capVisible(), novos = [];
+  for(const {i, j} of repAcha(ws)){
+    const s = repPonto(ws, i), e = repPonto(ws, j);
+    if(e - s < 0.3 || repTirou.some(x => Math.min(x.e, e) - Math.max(x.s, s) > 0.5*Math.min(e - s, x.e - x.s))) continue;
+    novos.push({s, e, txt: ws.slice(i, j).map(x => x.w).join(' ')});
+  }
+  if(novos.length && outDur - novos.reduce((q, x) => q + x.e - x.s, 0) > 0.5){
+    guardaHist(); repTirou = repTirou.concat(novos).sort((a, b) => a.s - b.s);
+    for(const x of novos) repCorta(x, false);
+    compute(); await tlIr(!kept(cursor) ? snapSrc(cursor) : cursor);
+  }
+  repPinta(); capRefresh();
+}
+function repCorta(x, volta){
+  if(!volta) for(const t of [x.s, x.e]) if(t > 0.001 && t < duration - 0.001 && !splits.some(y => Math.abs(y - t) < 1e-4)) splits.push(t);
+  splits.sort((a, b) => a - b);
+  // volta só a fala: as pausas que já estavam cortadas no meio continuam fora
+  if(volta) manual = manual.filter(m => !(m.keep === false && Math.abs(m.s - x.s) < 1e-4 && Math.abs(m.e - x.e) < 1e-4));
+  else manual.push({s: x.s, e: x.e, keep: false});
+}
+function repPinta(){
+  const n = repTirou.filter(repFora).length;
+  $('repBox').classList.toggle('hidden', !repTirou.length);
+  $('repTit').textContent = !n ? 'Frases repetidas: todas ficaram no vídeo.' : n === 1 ? '✂ Tirei 1 frase repetida e deixei a última vez.' : `✂ Tirei ${n} frases repetidas e deixei a última vez de cada uma.`;
+  $('repList').textContent = '';
+  for(const x of repTirou){
+    const d = document.createElement('div'), p = document.createElement('span'), b = document.createElement('button'), fora = repFora(x);
+    p.textContent = `“${x.txt.length > 90 ? x.txt.slice(0, 88).replace(/\s+\S*$/, '') + '…' : x.txt}”`; p.className = fora ? 'fora' : '';
+    b.textContent = fora ? 'Trazer de volta' : 'Tirar de novo'; b.disabled = exporting;
+    b.onclick = async () => {
+      if(exporting) return; await stopPlayback();
+      const era = repFora(x); guardaHist(); repCorta(x, era); compute(); await tlIr(era ? x.s : x.e); repPinta(); capRefresh();
+      tlAviso(era ? 'A frase voltou para o vídeo.' : 'Frase repetida tirada.');
+    };
+    d.append(p, b); $('repList').append(d);
+  }
+}
+
 // ---------- legenda (IA no aparelho) ----------
 const kept = t => segs.some(g => t >= g.s && t < g.e);
 const norm = w => w.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\p{L}\p{N}]/gu, '');
 function capReset(){
   capWords = []; capGroups = []; $('capText').value = ''; capShowText = ''; capManual = false;
-  capTried = false; capCover = [];
+  capTried = false; capCover = []; repVez++; repTirou = []; repPinta();
   if(capWorker){ capWorker.terminate(); capWorker = null; capBusy = false; }
   $('capStatus').textContent = ''; capBarra(null);
 }
@@ -1590,7 +1707,6 @@ function paintCap(){
   const on = S.cap === 'sim';
   $('capBody').classList.toggle('hidden', !on);
   $('capEdit').classList.toggle('hidden', !on || !capWords.length);
-  if(!on) $('readyCap').textContent = '';
   $('capBar').classList.toggle('on', on && (capBusy || ($('capBar').classList.contains('on') && capWords.length > 0)));
   $('capMais').classList.toggle('hidden', !on || !capWords.length || capBusy);
   const prec = capMod === 'small';
@@ -1746,8 +1862,6 @@ $('capPrec').onclick = async () => {
 };
 $('capAskYes').onclick = () => { avisoStop(); $('capAsk').classList.add('hidden'); if(S.cap === 'sim' && !capBusy && duration) genCaptions(capAskMod); };
 $('capAskNo').onclick = () => { avisoStop(); $('capAsk').classList.add('hidden'); if(capAskMod === 'base') $('capStatus').textContent = 'Este vídeo ficou sem legenda. Para gerar, toque em “Com legenda”.'; };
-// o andamento da legenda também aparece no quadro "Pronto!", lá em cima
-new MutationObserver(() => { $('readyCap').textContent = S.cap === 'sim' ? $('capStatus').textContent.replace('Confira as frases abaixo.', 'Confira as frases na parte Legenda.') : ''; }).observe($('capStatus'), {childList: true, characterData: true, subtree: true});
 // cortes mudados depois da legenda: avisa se entrou fala que não foi ouvida pela IA
 function capFaltaVer(){
   let falta = false;
@@ -1805,7 +1919,7 @@ function genCaptions(modelo){
       capWords = capNumeros(capTempos(m.words, pieces)); window.__eiIA = m.words; capFixCase();
       st.textContent = capWords.length ? '✅ Legenda pronta. Confira as frases abaixo.' : 'Não encontrei fala para legendar.';
       if(capWords.length) capBarra(1, '✅ Legendas prontas!', 4000);
-      capShowText = ''; capRefresh(); paintCap(); showStill(cursor);
+      capShowText = ''; capRefresh(); paintCap(); showStill(cursor); repRoda();
     }
     else if(m.type === 'error'){
       capBusy = false; capBarra(null); $('capStatus').classList.remove('capBusy'); w.terminate(); capWorker = null;
@@ -2066,8 +2180,14 @@ cv.addEventListener('click', e => { if(capArrastou){ capArrastou = false; return
 $('vidPlay').onclick = e => { e.stopPropagation(); vidToggle(); };
 
 // ---------- settings bindings ----------
+$('ver').onclick = () => { $('readyDiag').classList.toggle('hidden'); };
 const refresh = () => { compute(); showStill(snapSrc(cursor)); };
 bindSeg('cutSeg', 'cut', refresh);
+bindSeg('repSeg', 'rep', async () => {
+  if(S.rep === 'sim'){ repTirou = repTirou.filter(repFora); repRoda(); return; }
+  const fora = repTirou.filter(repFora); repVez++; if(!fora.length) return;
+  guardaHist(); for(const x of fora) repCorta(x, true); compute(); await tlIr(cursor); repPinta(); capRefresh();
+});
 bindSeg('musSeg', 'mus', () => { musStopPrev(); musPaint(); if(S.mus === 'sim' && !musBuf && duration) musAuto(false); });
 $('musVol').addEventListener('input', () => { S.mvol = +$('musVol').value; $('musVolLbl').textContent = S.mvol + '%'; save(); });
 $('musFile').addEventListener('change', async e => {
@@ -2879,14 +2999,14 @@ async function runEdit(record, range){
 }
 
 function setBusy(b, rec){
-  $('playBtn').textContent = b && !rec ? '■ Parar prévia' : '↺ Ver do começo';
+  $('playBtn').textContent = b && !rec ? '■ Parar prévia' : '▶ Assistir vídeo editado';
   $('vidPlay').classList.toggle('hidden', !!b || !duration);
   $('expBtn').textContent = b && rec ? 'Cancelar exportação' : 'Exportar vídeo';
   $('playBtn').disabled = b && rec; $('expBtn').disabled = b && !rec;
   $('prog').style.display = b ? 'block' : 'none';
   $('status').textContent = b ? (rec ? 'Exportando… mantenha a tela ligada e este app aberto.' : '') : '';
   // exportando: trava tudo. Só ouvindo: trava apenas o que muda os cortes (o resto continua usável)
-  document.querySelectorAll('#editor section:not(:first-child) button, #editor input, #editor textarea, #newBtn').forEach(el => {
+  document.querySelectorAll('#editor section:not(:first-child) button, #editor input, #editor textarea').forEach(el => {
     el.disabled = !!(b && rec);
   });
   if(!b){
@@ -2932,7 +3052,6 @@ async function playRaw(btn, from, to, kept){
   if(!interrupted) showStill(volta);
 }
 $('selBtn').onclick = () => { const r = regionAt(cursor); playRaw($('selBtn'), r.s, r.e, r.kept); };
-$('readyPlay').onclick = () => { if(exporting) return; $('viewCard').scrollIntoView({block: 'start', behavior: 'smooth'}); if(!running) $('playBtn').click(); };
 { let was = null; try { was = sessionStorage.getItem('ei-busy'); sessionStorage.removeItem('ei-busy'); } catch(e){}
   if(was) $('loadStatus').textContent = 'O celular fechou o app ' + (was === 'load' ? 'enquanto abria o vídeo' : was === 'export' ? 'durante a exportação' : 'durante a prévia') +
     ', provavelmente por falta de memória. Feche outros apps e tente de novo. Se continuar, grave em 1080p em vez de 4K (no iPhone: Ajustes › Câmera › Gravar Vídeo).'; }
@@ -2940,7 +3059,7 @@ $('playBtn').onclick = async () => {
   if(running){ stopFlag = true; return; }
   interrupted = false; pausedAt = null; pvFull = true;
   try { await runEdit(false); }
-  catch(e){ console.warn(e); $('status').textContent = 'A prévia deu erro: ' + (e && e.message || e) + '. Toque de novo em ↺ Ver do começo.'; pxFail(); return; }
+  catch(e){ console.warn(e); $('status').textContent = 'A prévia deu erro: ' + (e && e.message || e) + '. Toque de novo em ▶ Assistir vídeo editado.'; pxFail(); return; }
   finally { pvFull = false; }
   if(!interrupted) showStill(cursor);
 };
