@@ -149,6 +149,7 @@
   #tlKnob{position:absolute;left:-34px;top:0;width:68px;height:44px;pointer-events:auto;touch-action:none;cursor:ew-resize;display:flex;justify-content:center;padding-top:2px}
   #tlKnob svg{width:32px;height:32px;border-radius:50%;background:#fff;box-shadow:0 2px 7px rgba(0,0,0,.7);fill:none;stroke:#111;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;transition:transform .12s}
   #tlKnob:active svg{transform:scale(1.18)}
+  #vozBarra{height:6px;border-radius:6px;background:rgba(255,255,255,.12);margin-top:10px;overflow:hidden} #vozBarra i{display:block;height:100%;width:0;background:var(--sc);border-radius:6px;transition:width .3s}
   .tlH{position:absolute;top:calc(40px + var(--faixas, 0px));bottom:4px;width:20px;z-index:2;background:var(--acc);touch-action:none;cursor:ew-resize}
   .tlH::before{content:"";position:absolute;top:-4px;bottom:-4px;left:-8px;right:-2px}
   .tlH::after{content:"";position:absolute;left:8.5px;top:50%;width:3px;height:24px;margin-top:-12px;border-radius:2px;background:#111}
@@ -266,7 +267,7 @@
 </style>
 </head>
 <body>
-<header><button id="volta" class="hidden" aria-label="Voltar para os projetos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Projetos</button><i class="nome">Edição <span>Preguiçosa</span></i><small id="ver">V63</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
+<header><button id="volta" class="hidden" aria-label="Voltar para os projetos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Projetos</button><i class="nome">Edição <span>Preguiçosa</span></i><small id="ver">V64</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
 <main>
   <section class="card" id="startCard">
     <div class="painel">
@@ -417,6 +418,13 @@
       </div>
     </section>
 
+    <section class="card sec" id="vozCard" style="--sc:#4da3ff">
+      <h2>🎙 Voz</h2>
+      <div class="seg" id="vozSeg"><button data-v="nao">Som original</button><button data-v="sim">✨ Melhorar voz</button></div>
+      <div id="vozBarra" class="hidden"><i></i></div>
+      <div class="hint" id="vozSt" role="status"></div>
+    </section>
+
     <section class="card sec" id="musCard" style="--sc:#3ddc84">
       <h2>🎵 Música de fundo</h2>
       <div class="seg" id="musSeg"><button data-v="nao">Sem música</button><button data-v="sim">Com música</button></div>
@@ -473,7 +481,7 @@ const TITLE_DUR = 4;   // segundos padrão do título (você ajusta em cada um c
 const HOP = 0.01;
 
 // ---------- settings (persisted) ----------
-const DEF = {v:6, mus:'sim', musId:'', mvol:7, speed:'1', cut:'medio', pause:0.5, zoom:'medio', style:'faixa', tsize:'medio', rep:'sim', cap:'sim', capsize:'pequeno', cappos:'meio', capcol:'classica', tpos:'topo', lpos:'tr', lsize:18, logo:null};
+const DEF = {v:6, voz:'nao', mus:'sim', musId:'', mvol:7, speed:'1', cut:'medio', pause:0.5, zoom:'medio', style:'faixa', tsize:'medio', rep:'sim', cap:'sim', capsize:'pequeno', cappos:'meio', capcol:'classica', tpos:'topo', lpos:'tr', lsize:18, logo:null};
 let S = Object.assign({}, DEF);
 try { Object.assign(S, JSON.parse(localStorage.getItem('ei-settings') || '{}')); } catch(e){}
 if(![2,3,4,5,6].includes(S.v)){ S.cut = 'medio'; S.pause = 0.25; }
@@ -656,8 +664,8 @@ async function loadFile(f, pj){   // pj = projeto salvo que está sendo reaberto
   }
   work(0.92, 'Montando a edição (cortes e zoom)…');
   await new Promise(r => setTimeout(r, 30));
-  itens.forEach(itSolta); itens = []; itSel(null); quadros = []; quadro = QNORMAL; qPinta(); titles = []; cursor = 0; manual = []; splits = []; hist = []; tlZ = 1; tlLenW = 0; tlDrag = null; tlScrub = null; angles = []; corteBase = null; capReset(); tlAviso('');
-  if(pj){ work(0.95, 'Abrindo seu projeto…'); projAjustes(JSON.parse(pj.estado).S); await projAplica(pj); }
+  itens.forEach(itSolta); itens = []; itSel(null); quadros = []; quadro = QNORMAL; qPinta(); titles = []; cursor = 0; manual = []; splits = []; hist = []; tlZ = 1; tlLenW = 0; tlDrag = null; tlScrub = null; angles = []; corteBase = null; vozZera(); capReset(); tlAviso('');
+  if(pj){ work(0.95, 'Abrindo seu projeto…'); projAjustes(JSON.parse(pj.estado).S); await projAplica(pj); await vozAbre(pj); }
   else if(projAntigo) projAjustes(null);
   compute();
   if(pj){ capRefresh(); if(capWords.length) $('capStatus').textContent = '✅ Legenda pronta. Confira as frases abaixo.'; }
@@ -954,7 +962,7 @@ function compute(){
   });
   titles = keepTitles.map(t => Object.assign(t, {src: snapSrc(t.src)}));
   itens.forEach(o => { o.src = snapSrc(o.src); });
-  renderUI();
+  renderUI(); vozVai();
 }
 
 window.__eiVo = () => vo;
@@ -1885,6 +1893,7 @@ function musSchedule(ctx, dest, at, dur, offset, fadeIn, fadeOut){
 const SPD = () => Math.min(2, Math.max(1, +S.speed || 1));
 const stretchCache = new Map();
 function audioAt(sp){
+  const audioBuf = vozSom();   // voz melhorada, quando ligada
   if(!audioBuf || sp === 1) return audioBuf;
   const key = sp.toFixed(2);
   const c = stretchCache.get(key); if(c && c.src === audioBuf) return c.buf;
@@ -1918,6 +1927,103 @@ function audioAt(sp){
   for(let k = 0; k < nc; k++){ const o = outs[k]; for(let i = 0; i < ab.length; i++) if(nrm[i] > 1e-3) o[i] /= nrm[i]; ab.copyToChannel(o.subarray(0, ab.length), k); }
   stretchCache.set(key, {src: audioBuf, buf: ab});
   return ab;
+}
+
+// ===== Melhorar voz =====
+// A IA limpa só os trechos que ficaram no vídeo. O som original nunca é alterado: desligar volta na hora.
+// vozBuf = som do vídeo inteiro com os trechos prontos por cima; vozFeito = [[início, fim]] já melhorados
+var vozBuf = null, vozFeito = [], vozPronta = false, vozBusy = false, vozW = null, vozT = 0, vozN = 0, vozTok = 0, vozFim = null;
+const VSR = 48000;
+const vozSom = () => S.voz === 'sim' && vozPronta && vozBuf ? vozBuf : audioBuf;
+function vozPinta(txt, p){ $('vozSt').textContent = txt; $('vozBarra').classList.toggle('hidden', p == null); if(p != null) $('vozBarra').firstElementChild.style.width = (p*100).toFixed(1) + '%'; }
+const vozDica = () => vozPinta(S.voz === 'sim' ? (vozPronta ? '✅ Voz melhorada: menos barulho de fundo, mais clareza e volume parejo. Toque em “Som original” para comparar.' : '') : 'Tira o barulho de fundo e deixa a voz mais clara e encorpada. Na primeira vez, baixa um pacote: use o Wi-Fi.');
+const vozMarca = v => { try { v ? localStorage.setItem('ep-voz', v) : localStorage.removeItem('ep-voz'); } catch(e){} };
+function vozPara(){ vozTok++; clearTimeout(vozT); clearTimeout(vozFim); if(vozW){ vozW.terminate(); vozW = null; } if(vozBusy) vozMarca(null); vozBusy = false; }
+function vozZera(){ vozPara(); vozBuf = null; vozFeito = []; vozPronta = false; vozDica(); }
+// pedaços que ainda faltam melhorar, em partes de até 12 s
+function vozFalta(){
+  const out = [];
+  for(const g of segs){
+    let l = [[Math.max(0, g.s - 0.03), Math.min(duration, g.e + 0.03)]];
+    for(const [a, b] of vozFeito) l = l.flatMap(([x, y]) => b <= x || a >= y ? [[x, y]] : [[x, a], [b, y]].filter(q => q[1] - q[0] > 0.001));
+    for(const [x, y] of l) if(y - x > 0.02){ const n = Math.ceil((y - x)/12); for(let i = 0; i < n; i++) out.push([x + (y - x)*i/n, x + (y - x)*(i + 1)/n]); }
+  }
+  return out;
+}
+// som original, em um canal e 48 kHz, a partir da amostra i0
+function vozCru(i0, n){
+  const o = new Float32Array(n), r = audioBuf.sampleRate/VSR, nc = Math.min(2, audioBuf.numberOfChannels), L = audioBuf.length;
+  for(let c = 0; c < nc; c++){
+    const d = audioBuf.getChannelData(c);
+    for(let i = 0; i < n; i++){ const x = (i0 + i)*r; if(x < 0) continue; const k = Math.floor(x); if(k >= L) break; const f = x - k; o[i] += (f ? d[k]*(1 - f) + (k + 1 < L ? d[k+1] : 0)*f : d[k])/nc; }
+  }
+  return o;
+}
+function vozNivel(){ const f = fineEnv(); let q = 0, n = 0; for(const v of f.e) if(v > f.th){ q += Math.pow(10, v/10); n++; } return n ? 10*Math.log10(q/n) : -20; }
+function vozVai(){ clearTimeout(vozT); if(S.voz === 'sim' && duration && audioBuf) vozT = setTimeout(vozRoda, 400); }
+async function vozRoda(){
+  if(S.voz !== 'sim' || !duration || vozBusy) return;
+  if(!audioBuf){ vozPinta('Não consegui ler o som deste vídeo.'); return; }
+  let falta = vozFalta(); if(!falta.length){ if(vozBuf && !vozPronta) vozPronta = true; vozDica(); return; }
+  const tok = ++vozTok, vale = () => tok === vozTok; vozBusy = true; clearTimeout(vozFim);
+  try {
+    while(S.cap === 'sim' && capBusy){ vozPinta('A voz será melhorada assim que a legenda terminar.', 0); await new Promise(r => setTimeout(r, 400)); if(!vale()) return; }
+    vozMarca(proj && proj.id || 'novo');
+    if(!vozBuf){ const b = new AudioBuffer({numberOfChannels: 1, length: Math.max(1, Math.round(audioBuf.duration*VSR)), sampleRate: VSR}); b.copyToChannel(vozCru(0, b.length), 0); vozBuf = b; }
+    if(!vozW) vozW = new Worker('ia/voz-worker.js?v=64', {type: 'module'});
+    const w = vozW, nivel = vozNivel(), dst = vozBuf.getChannelData(0), X = 480;   // X: emenda suave de 10 ms entre partes vizinhas
+    let total = falta.reduce((t, q) => t + q[1] - q[0], 0), foi = 0;
+    const t0 = performance.now();
+    while((falta = vozFalta()).length){   // a cada volta confere de novo: a pessoa pode ter mudado os cortes
+      const [a, b] = falta[0], i0 = Math.max(0, Math.round(a*VSR) - X), n = Math.min(dst.length, Math.round(b*VSR)) - i0, pre = Math.min(i0, VSR);
+      if(n <= 0){ vozFeito.push([a, b]); continue; }
+      total = Math.max(total, foi + falta.reduce((t, q) => t + q[1] - q[0], 0));
+      const y = await withTimeout(new Promise((ok, no) => {
+        const id = ++vozN, x = vozCru(i0 - pre, pre + n + 1440);
+        w.onerror = e => no(new Error(e.message || 'a IA da voz não abriu'));
+        w.onmessage = ({data: m}) => {
+          if(!vale()) return no(new Error('parou'));
+          if(m.baixa != null){ vozPinta(`Baixando o pacote da voz (só desta vez): ${Math.round(m.baixa*100)}%`, m.baixa); return; }
+          if(m.id !== id) return;
+          if(m.erro) no(new Error(m.erro)); else if(m.y) ok(m.y);
+          else { const p = Math.min(0.99, (foi + m.feito*(b - a))/total); vozPinta(`Melhorando a voz… ${Math.round(p*100)}%`, p); }
+        };
+        vozFim = setInterval(() => { if(!vale()) no(new Error('parou')); }, 500);
+        w.postMessage({id, x, pre, n, nivel}, [x.buffer]);
+      }), 600000, 'melhorar a voz').finally(() => clearInterval(vozFim));
+      if(!vale()) return;
+      const junta = vozFeito.some(q => Math.abs(q[1] - a) < 0.002 || (q[0] < a && q[1] > a));
+      for(let i = 0; i < y.length; i++){ const f = i < X ? (junta ? i/X : 0) : 1; if(f) dst[i0 + i] = f === 1 ? y[i] : dst[i0 + i]*(1 - f) + y[i]*f; }
+      vozFeito.push([a, b]); foi += b - a;
+    }
+    stretchCache.clear(); vozPronta = true; window.__eiVozT = +((performance.now() - t0)/1000).toFixed(1);
+    vozDica(); vozGuarda();
+    if(SPD() !== 1) setTimeout(() => { if(vale()) audioAt(SPD()); }, 30);
+    vozFim = setTimeout(() => { if(vozW && !vozBusy){ vozW.terminate(); vozW = null; } }, 20000);   // devolve a memória ao celular
+  } catch(e){
+    if(!vale()) return;
+    console.warn(e); if(vozW){ vozW.terminate(); vozW = null; }
+    S.voz = 'nao'; segPinta.forEach(f => f()); vozPinta('Não consegui melhorar a voz neste celular. O vídeo ficou com o som original. Confira a internet e tente de novo.');
+  } finally { if(vale()){ vozBusy = false; vozMarca(null); } }
+}
+// a voz pronta fica guardada no projeto: reabrir não precisa fazer de novo
+async function vozGuarda(){
+  const p = proj; if(!p || !vozBuf || !vozPronta) return;
+  const d = vozBuf.getChannelData(0), iv = vozFeito.map(([a, b]) => [Math.max(0, Math.round(a*VSR) - 480), Math.min(d.length, Math.round(b*VSR))]).filter(q => q[1] > q[0]);
+  try { await bdPoe(p.id + ':voz', {v: 1, feito: vozFeito.map(q => q.slice()), iv, som: iv.map(([a, b]) => Int16Array.from(d.subarray(a, b), v => clamp(v, -1, 1)*32767))}); if(p.apagado) projLimpa(p.id); } catch(e){ console.warn(e); }
+}
+async function vozAbre(p){
+  let caiu = null; try { caiu = localStorage.getItem('ep-voz'); } catch(e){}
+  if(S.voz !== 'sim' || !audioBuf) return;
+  const g = await bdPega(p.id + ':voz');
+  if(g && g.v === 1){
+    const b = new AudioBuffer({numberOfChannels: 1, length: Math.max(1, Math.round(audioBuf.duration*VSR)), sampleRate: VSR}); b.copyToChannel(vozCru(0, b.length), 0);
+    const d = b.getChannelData(0); g.iv.forEach(([a, z], k) => { const s = g.som[k]; for(let i = 0; i < s.length && a + i < d.length; i++) d[a + i] = s[i]/32767; });
+    vozBuf = b; vozFeito = g.feito; vozPronta = true;
+  } else if(caiu === p.id){   // o celular fechou o app no meio da melhoria: não tenta de novo sozinho
+    vozMarca(null); S.voz = 'nao'; segPinta.forEach(f => f()); vozDica(); vozPinta('A melhoria da voz foi interrompida. Toque em “Melhorar voz” para tentar de novo.'); return;
+  }
+  vozDica();
 }
 
 // volume do som de 10 em 10 ms (para achar o começo e o fim exatos da fala)
@@ -2224,6 +2330,7 @@ function capBarra(p, txt, some){
 function genCaptions(modelo){
   if(!rawPcm){ $('capStatus').textContent = 'Não foi possível ler o áudio deste vídeo.'; return; }
   capTried = true; capBusy = true; $('capStatus').classList.add('capBusy');
+  if(vozBusy || vozW){ vozPara(); vozVai(); }   // uma IA de cada vez: a voz espera a legenda e continua de onde parou
   $('capMais').classList.add('hidden'); $('capAsk').classList.add('hidden'); $('capFalta').classList.add('hidden');
   const cover = segs.map(g => ({s: g.s, e: g.e}));
   try { if(navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch(e){}   // pede para o celular não apagar
@@ -2617,6 +2724,8 @@ $('musFile').addEventListener('change', async e => {
   musPaint();
 });
 musPaint();
+bindSeg('vozSeg', 'voz', async () => { if(running) await stopPlayback(); stretchCache.clear(); if(S.voz !== 'sim'){ vozPara(); vozDica(); return; } vozDica(); vozRoda(); });
+vozDica();
 bindSeg('speedSeg', 'speed', () => { refresh(); if(SPD() !== 1) setTimeout(() => audioAt(SPD()), 30); });
 bindSeg('zoomSeg', 'zoom', () => { angles = []; renderUI(); showStill(cursor); });
 bindSeg('lposSeg', 'lpos', () => showStill(cursor));
@@ -3631,7 +3740,7 @@ const bdPega = k => bd('arq', 'readonly', s => s.get(k)).catch(e => { console.wa
 const bdPoe = (k, v) => bd('arq', 'readwrite', s => s.put(v, k));
 const projChaves = id => IDBKeyRange.bound(id + ':', id + ':\uffff');
 const projGrava = async p => { if(!p.apagado) await bd('proj', 'readwrite', s => s.put({...p})); };
-const PROJS = ['mus','musId','musFix','mvol','speed','cut','pause','zoom','style','tsize','tpos','rep','cap','capsize','cappos','capy','capcol','lpos','lsize','logo'];
+const PROJS = ['voz','mus','musId','musFix','mvol','speed','cut','pause','zoom','style','tsize','tpos','rep','cap','capsize','cappos','capy','capcol','lpos','lsize','logo'];
 function projEstado(){
   const a = {}; for(const k of PROJS) if(S[k] !== undefined) a[k] = S[k];
   return JSON.stringify({v: 1, S: a, manual, splits, quadros, angles, titles, nextId, corteBase,
@@ -3764,7 +3873,7 @@ function projMenu(p){
 async function irInicio(){
   if(exporting || projLendo || !duration) return;
   expWait = false; await stopPlayback(); await projSalva();
-  proj = null; projAberto(null); musStopPrev(); itSel(null); capReset();
+  proj = null; projAberto(null); musStopPrev(); itSel(null); vozZera(); capReset();
   duration = 0; srcFile = null; titles = []; itens.forEach(itSolta); itens = []; hist = []; itPinta();
   stillWant = null; stillClose(); pxChunks = null; pxCfg = null; audioBuf = null; rawPcm = null; db = null; stretchCache.clear(); fineCache = null; pausedAt = null; voltaT = null;
   vids.forEach(v => { v.pause(); v.removeAttribute('src'); v.load(); });
@@ -3792,7 +3901,7 @@ $('pick').addEventListener('click', e => { if(e.target.id !== 'file') projPend =
 let expWait = false, expTocado = null;
 // o botão de exportar balança quando o vídeo está pronto (legenda terminada, nada tocando) e para depois que a pessoa exporta
 setInterval(() => {
-  const chama = !!duration && !running && !exporting && !expWait && !(S.cap === 'sim' && capBusy) && expTocado !== srcFile;
+  const chama = !!duration && !running && !exporting && !expWait && !(S.cap === 'sim' && capBusy) && !vozBusy && expTocado !== srcFile;
   if($('expBtn').classList.contains('chama') !== chama) $('expBtn').classList.toggle('chama', chama);
 }, 500);
 $('expBtn').onclick = async () => {
@@ -3800,11 +3909,14 @@ $('expBtn').onclick = async () => {
   if(running){ stopFlag = true; return; }
   expTocado = srcFile;
   // legenda ainda sendo gerada: espera terminar e exporta sozinho (tocar de novo cancela)
-  if(S.cap === 'sim' && capBusy){
+  const espera = () => (S.cap === 'sim' && capBusy) || vozBusy, querVoz = S.voz === 'sim' && !!audioBuf;
+  if(S.voz === 'sim' && !vozBusy) vozRoda();   // um corte mudado agora mesmo ainda não foi melhorado
+  if(espera()){
     expWait = true; const deste = srcFile; $('expBtn').textContent = 'Cancelar';
-    while(expWait && capBusy && S.cap === 'sim'){ status('Terminando a legenda… o vídeo exporta sozinho em seguida.'); await new Promise(r => setTimeout(r, 300)); }
+    while(expWait && espera()){ status((S.cap === 'sim' && capBusy ? 'Terminando a legenda…' : 'Melhorando a voz…') + ' o vídeo exporta sozinho em seguida.'); await new Promise(r => setTimeout(r, 300)); }
     const vai = expWait; expWait = false; status(''); $('expBtn').textContent = 'Exportar vídeo';
     if(!vai || running || srcFile !== deste) return;
+    if(querVoz && S.voz !== 'sim'){ status('Não consegui melhorar a voz. Toque em Exportar para salvar com o som original.'); return; }
   }
   if(musWait) await musWait;
   if(!window.MediaRecorder){ $('status').textContent = 'Este navegador não consegue exportar vídeo. Tente o Chrome atualizado.'; return; }
