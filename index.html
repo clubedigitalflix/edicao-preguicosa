@@ -266,7 +266,7 @@
 </style>
 </head>
 <body>
-<header><button id="volta" class="hidden" aria-label="Voltar para os projetos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Projetos</button><i class="nome">Edição <span>Preguiçosa</span></i><small id="ver">V62</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
+<header><button id="volta" class="hidden" aria-label="Voltar para os projetos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Projetos</button><i class="nome">Edição <span>Preguiçosa</span></i><small id="ver">V63</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
 <main>
   <section class="card" id="startCard">
     <div class="painel">
@@ -1003,7 +1003,8 @@ function buildZoomPlan(){
   const pts = pausePoints();
   let prevNear = 1;   // o vídeo começa "longe" (quadro inteiro)
   suggestions.forEach((s0, i) => {
-    const o0 = i ? srcToOut(s0) : 0, o1 = i + 1 < suggestions.length ? srcToOut(suggestions[i+1]) : outDur;
+    const ini = x => cum[segAt(x)];   // o trecho começa no corte exato (s0 fica 0,05 s depois dele: o zoom trocava 2 quadros atrasado)
+    const o0 = i ? ini(s0) : 0, o1 = i + 1 < suggestions.length ? ini(suggestions[i+1]) : outDur;
     const amt = ZAMT[levelOf(s0)] || 0;
     if(!amt){ zplan.push({t:o0, z:0}); prevNear = 0; return; }
     const every = zoomEvery(o1 - o0), sw = [o0];
@@ -1012,6 +1013,8 @@ function buildZoomPlan(){
     while(t < o1 - 1.5){
       let best = t, bd = win + 0.01;
       for(const p of pts){ const d = Math.abs(p - t); if(d < bd && p > sw[sw.length-1] + 1.5 && p < o1 - 1.5){ bd = d; best = p; } }
+      // perto de um corte, troca junto com ele: nunca deixa um pedacinho com o zoom de antes
+      for(const c of cum) if(Math.abs(c - best) < 0.4 && c > sw[sw.length-1] + 1 && c < o1 - 1){ best = c; break; }
       sw.push(best); t = best + every;
     }
     // trecho curto escolhido na mão começa "perto", para a escolha aparecer
@@ -1019,10 +1022,13 @@ function buildZoomPlan(){
     if(sw.length === 1 && angles.some(x => Math.abs(x.src - s0) < 0.3)) first = 1;
     sw.forEach((st, j) => { const near = (first + j) % 2; zplan.push({t:st, z: near ? amt : 0}); prevNear = near; });
   });
+  for(const b of zplan){ const k = cum.findIndex(c => Math.abs(c - b.t) < 1e-4); if(k >= 0) b.k = k; }
 }
-function zoomAt(outT){
+// k = pedaço na tela: a troca que cai num corte vale pelo pedaço, junto com a imagem, sem depender de arredondamento
+function zoomAt(outT, k){
+  if(outT < 0) return 0;   // capa
   let z = 0;
-  for(const b of zplan){ if(b.t <= outT + 1e-6) z = b.z; else break; }
+  for(const b of zplan){ if(k != null && b.k != null ? k >= b.k : b.t <= outT + 1e-6) z = b.z; else break; }
   return z;
 }
 // desenha o quadro já em pé no retângulo (muitos celulares gravam deitado e só marcam "girar 90°" no arquivo)
@@ -1039,7 +1045,7 @@ function draw(srcT, outT, k){
   // na emenda, o tempo do quadro pode cair um tiquinho fora do pedaço: vale o pedaço k
   const q0 = quadroEm(Math.abs(srcT - g.s) < 0.04 ? Math.max(srcT, g.s + 1e-3) : Math.abs(srcT - g.e) < 0.04 ? Math.min(srcT, g.e - 1e-3) : srcT);
   if(q0 !== quadro){ quadro = q0; qPinta(); }
-  const z = quadro.z*(1 + zoomAt(outT));
+  const z = quadro.z*(1 + zoomAt(outT, k));
   window.__eiLastZ = z;   // diagnóstico
   const sw = vw/z, sh = vh/z;
   // dentro da parte escolhida com os dedos (quadro), o zoom automático aproxima do meio, um pouco acima
