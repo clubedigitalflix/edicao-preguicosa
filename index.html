@@ -101,9 +101,18 @@
   #pick small{display:block;max-width:300px;margin:12px auto 0;color:var(--mut);font-size:13px}
   @keyframes seta{50%{transform:translateY(8px)}}
   /* balançadinha que chama para tocar: "Escolher vídeo" e, com o vídeo pronto, "Exportar vídeo" */
-  #pick b,#expBtn.chama{animation:chama 2.6s ease-in-out infinite}
+  #pick b{animation:chama 2.6s ease-in-out infinite}
+  #expBtn.chama{animation:chama30 30s ease-in-out infinite}   /* parado; uma balançada de 1 s a cada 30 s */
   #pick b{animation-delay:.8s}
   #pick:active b,#expBtn.chama:active{animation:none;transform:scale(.97)}
+  @keyframes chama30{
+    0%,96.6%,100%{transform:none}
+    97.4%{transform:scale(1.04);box-shadow:0 6px 30px rgba(255,212,0,.55)}
+    97.9%{transform:scale(1.04) rotate(-2deg)}
+    98.3%{transform:scale(1.04) rotate(2deg)}
+    98.7%{transform:scale(1.04) rotate(-2deg)}
+    99.2%{transform:scale(1.04) rotate(1.5deg);box-shadow:0 6px 30px rgba(255,212,0,.55)}
+  }
   @keyframes chama{
     0%,56%,100%{transform:none;box-shadow:0 6px 20px rgba(255,212,0,.2)}
     64%{transform:scale(1.04);box-shadow:0 6px 30px rgba(255,212,0,.55)}
@@ -257,7 +266,7 @@
 </style>
 </head>
 <body>
-<header><button id="volta" class="hidden" aria-label="Voltar para os projetos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Projetos</button><i class="nome">Edição <span>Preguiçosa</span></i><small id="ver">V60</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
+<header><button id="volta" class="hidden" aria-label="Voltar para os projetos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Projetos</button><i class="nome">Edição <span>Preguiçosa</span></i><small id="ver">V61</small><button id="newTop" class="hidden">＋ Novo vídeo</button></header>
 <main>
   <section class="card" id="startCard">
     <div class="painel">
